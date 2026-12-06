@@ -250,7 +250,7 @@
                                     <span>공용 폴더 트리 자동 백업 (앱 삭제 후에도 보존)</span>
                                 </div>
                                 <div id="auto-backup-status-text" class="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 truncate mt-0.5">
-                                    Documents/StoryWeaver_AutoBackup/ 폴더 구조 자동 동기화
+                                    Documents/프로젝트명/ 폴더 구조 자동 동기화
                                 </div>
                             </div>
                         </div>
@@ -447,7 +447,25 @@
                 <div id="center-pane-content" class="h-full w-full flex flex-col overflow-hidden"></div>
                 <div id="center-pane-touch-shield" class="hidden absolute inset-0 z-10 pointer-events-auto bg-slate-900/10 dark:bg-slate-950/30"></div>
                 <button id="btn-invert-center-pane" onclick="WorkspaceUI.invertSplitRatio()"
-                        class="hidden absolute inset-x-3 bottom-1.5 md:inset-x-auto md:inset-y-14 md:right-1.5 md:bottom-auto z-20 py-1 px-2.5 md:py-2.5 md:px-1.5 rounded-xl bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-lg border border-indigo-400/50 text-[11px] font-bold items-center justify-center gap-1 transition active:scale-95"
+                        class="hidden absolute left-1/2 -translate-x-1/2 bottom-1.5 md:left-auto md:translate-x-0 md:top-1/2 md:-translate-y-1/2 md:right-1.5 md:bottom-auto z-20 py-1 px-3 md:py-2.5 md:px-1.5 rounded-xl bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-lg border border-indigo-400/50 text-[11px] font-bold items-center justify-center gap-1 whitespace-nowrap transition active:scale-95"
+                        title="작업영역 비율 반전">
+                    <i class="ph-bold ph-arrows-down-up md:hidden text-xs"></i>
+                    <i class="ph-bold ph-arrows-left-right hidden md:inline text-xs"></i>
+                    <span class="md:[writing-mode:vertical-rl]">비율 반전</span>
+                </button>
+            </section>
+
+            <!-- [분할 크기 조절 핸들 (모바일 상·하 / 대화면 좌·우)] -->
+            <div id="mobile-split-resizer" class="hidden h-5 md:h-auto md:w-3.5 bg-slate-100/95 dark:bg-slate-900/95 border-y md:border-y-0 md:border-x border-slate-200 dark:border-slate-800 items-center justify-center cursor-row-resize md:cursor-col-resize touch-none shrink-0 z-10" title="드래그하여 분할 비율 조절">
+                <div class="w-10 h-1 md:w-1 md:h-10 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+            </div>
+
+            <!-- [패널 3: 하단(모바일) / 우측(태블릿·PC) 보조 에디터 뷰] -->
+            <section id="ws-right-pane" class="hidden flex-1 flex-col min-w-0 min-h-0 md:w-[42%] lg:w-[40%] md:flex-none border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden relative">
+                <div id="right-pane-content" class="h-full w-full flex flex-col overflow-hidden"></div>
+                <div id="right-pane-touch-shield" class="hidden absolute inset-0 z-10 pointer-events-auto bg-slate-900/10 dark:bg-slate-950/30"></div>
+                <button id="btn-invert-right-pane" onclick="WorkspaceUI.invertSplitRatio()"
+                        class="hidden absolute left-1/2 -translate-x-1/2 bottom-1.5 md:left-1.5 md:translate-x-0 md:top-1/2 md:-translate-y-1/2 md:bottom-auto z-20 py-1 px-3 md:py-2.5 md:px-1.5 rounded-xl bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-lg border border-indigo-400/50 text-[11px] font-bold items-center justify-center gap-1 whitespace-nowrap transition active:scale-95"
                         title="작업영역 비율 반전">
                     <i class="ph-bold ph-arrows-down-up md:hidden text-xs"></i>
                     <i class="ph-bold ph-arrows-left-right hidden md:inline text-xs"></i>
@@ -1588,7 +1606,7 @@
         const BackupManager = {
             autoBackupTimer: null,
             isAutoBackingUp: false,
-            autoBackupBaseDir: 'StoryWeaver_AutoBackup',
+            projectMetaFileName: '.storyweaver_project.json',
 
             scheduleAutoBackup() {
                 clearTimeout(this.autoBackupTimer);
@@ -1694,23 +1712,19 @@
                     const nodes = await StoryWeaverDB.getAll('nodes');
                     const rawAssets = await StoryWeaverDB.getAll('assets');
 
-                    const baseDir = this.autoBackupBaseDir;
-                    const desiredFiles = new Map();
-                    const desiredDirs = new Set([baseDir]);
-                    const assetManifest = [];
-
-                    const usedRootNames = new Set(['.storyweaver_meta.json']);
+                    const usedRootNames = new Set();
 
                     for (const proj of projects) {
                         const projFolderName = this.uniqueSegmentName(usedRootNames, this.sanitizePathSegment(proj.title, '프로젝트'));
-                        const projRelDir = `${baseDir}/${projFolderName}`;
-                        desiredDirs.add(projRelDir);
+                        const desiredFiles = new Map();
+                        const desiredDirs = new Set([projFolderName]);
+                        const assetManifest = [];
 
                         const projNodes = nodes.filter(n => n.projectId === proj.id);
                         const projAssets = rawAssets.filter(a => a.projectId === proj.id);
 
                         const collectTree = (parentId, currentDir) => {
-                            const usedNames = new Set(['images']);
+                            const usedNames = new Set(['images', this.projectMetaFileName]);
                             const children = projNodes
                                 .filter(n => (n.parentId || null) === parentId)
                                 .sort((a, b) => {
@@ -1748,10 +1762,10 @@
                             }
                         };
 
-                        collectTree(null, projRelDir);
+                        collectTree(null, projFolderName);
 
                         if (projAssets.length > 0) {
-                            const imgDir = `${projRelDir}/images`;
+                            const imgDir = `${projFolderName}/images`;
                             desiredDirs.add(imgDir);
                             const usedImgNames = new Set();
                             for (const a of projAssets) {
@@ -1776,66 +1790,66 @@
                                 });
                             }
                         }
-                    }
 
-                    const metaPayload = {
-                        app: 'StoryWeaver',
-                        format: 'folder_tree_v1',
-                        savedAt: new Date().toISOString(),
-                        settings,
-                        projects,
-                        nodes,
-                        assets: assetManifest
-                    };
-                    desiredFiles.set(`${baseDir}/.storyweaver_meta.json`, {
-                        kind: 'text',
-                        content: JSON.stringify(metaPayload, null, 2)
-                    });
+                        const projMetaPayload = {
+                            app: 'StoryWeaver',
+                            format: 'project_folder_v1',
+                            savedAt: new Date().toISOString(),
+                            settings,
+                            project: proj,
+                            nodes: projNodes,
+                            assets: assetManifest
+                        };
+                        desiredFiles.set(`${projFolderName}/${this.projectMetaFileName}`, {
+                            kind: 'text',
+                            content: JSON.stringify(projMetaPayload, null, 2)
+                        });
 
-                    // 이전 백업 파일 중 삭제/이름 변경된 항목 정리
-                    const cleanStaleEntries = async (dirPath) => {
-                        try {
-                            const listing = await Filesystem.readdir({ path: dirPath, directory: 'DOCUMENTS' });
-                            for (const entry of (listing.files || [])) {
-                                const name = typeof entry === 'string' ? entry : entry.name;
-                                const type = typeof entry === 'string' ? null : entry.type;
-                                const fullPath = `${dirPath}/${name}`;
-                                if (type === 'directory') {
-                                    await cleanStaleEntries(fullPath);
-                                    if (!desiredDirs.has(fullPath)) {
-                                        await Filesystem.rmdir({ path: fullPath, directory: 'DOCUMENTS', recursive: true }).catch(() => {});
-                                    }
-                                } else {
-                                    if (!desiredFiles.has(fullPath)) {
-                                        await Filesystem.deleteFile({ path: fullPath, directory: 'DOCUMENTS' }).catch(() => {});
+                        // 해당 프로젝트 폴더 내부에서 삭제/이름 변경된 항목만 정리 (다른 사용자 Documents 폴더는 건드리지 않음)
+                        const cleanStaleEntries = async (dirPath) => {
+                            try {
+                                const listing = await Filesystem.readdir({ path: dirPath, directory: 'DOCUMENTS' });
+                                for (const entry of (listing.files || [])) {
+                                    const name = typeof entry === 'string' ? entry : entry.name;
+                                    const type = typeof entry === 'string' ? null : entry.type;
+                                    const fullPath = `${dirPath}/${name}`;
+                                    if (type === 'directory') {
+                                        await cleanStaleEntries(fullPath);
+                                        if (!desiredDirs.has(fullPath)) {
+                                            await Filesystem.rmdir({ path: fullPath, directory: 'DOCUMENTS', recursive: true }).catch(() => {});
+                                        }
+                                    } else {
+                                        if (!desiredFiles.has(fullPath)) {
+                                            await Filesystem.deleteFile({ path: fullPath, directory: 'DOCUMENTS' }).catch(() => {});
+                                        }
                                     }
                                 }
-                            }
-                        } catch (_) {}
-                    };
-                    await cleanStaleEntries(baseDir);
+                            } catch (_) {}
+                        };
+                        await cleanStaleEntries(projFolderName);
 
-                    // 최신 프로젝트 폴더 트리 및 파일 기록
-                    for (const [filePath, spec] of desiredFiles.entries()) {
-                        let base64Data = '';
-                        if (spec.kind === 'text') {
-                            base64Data = this.utf8ToBase64(spec.content);
-                        } else if (spec.kind === 'blob' && spec.blob) {
-                            const dataUrl = await this.blobToBase64(spec.blob);
-                            base64Data = dataUrl.split(',')[1] || '';
+                        // 프로젝트 폴더 및 하위 파일 기록
+                        for (const [filePath, spec] of desiredFiles.entries()) {
+                            let base64Data = '';
+                            if (spec.kind === 'text') {
+                                base64Data = this.utf8ToBase64(spec.content);
+                            } else if (spec.kind === 'blob' && spec.blob) {
+                                const dataUrl = await this.blobToBase64(spec.blob);
+                                base64Data = dataUrl.split(',')[1] || '';
+                            }
+                            await Filesystem.writeFile({
+                                path: filePath,
+                                data: base64Data,
+                                directory: 'DOCUMENTS',
+                                recursive: true
+                            });
                         }
-                        await Filesystem.writeFile({
-                            path: filePath,
-                            data: base64Data,
-                            directory: 'DOCUMENTS',
-                            recursive: true
-                        });
                     }
 
                     const stamp = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                     const statusEl = document.getElementById('auto-backup-status-text');
                     if (statusEl) {
-                        statusEl.textContent = `최근 폴더 동기화 완료 (${stamp}) • Documents/${baseDir}/`;
+                        statusEl.textContent = `최근 폴더 동기화 완료 (${stamp}) • Documents/프로젝트명/`;
                     }
                     if (showToast) {
                         UI.toast(`공용 폴더 트리 자동 백업 완료 (${projects.length}개 프로젝트)`, 'success');
@@ -1855,158 +1869,56 @@
                 const Filesystem = window.Capacitor?.Plugins?.Filesystem;
                 if (!isNativeCapacitor || !Filesystem) return null;
 
-                const baseDir = this.autoBackupBaseDir;
-
-                // 1순위: 공용 폴더 내 메타 파일 + 실제 이미지 파일 복원
                 try {
-                    const metaRes = await Filesystem.readFile({
-                        path: `${baseDir}/.storyweaver_meta.json`,
-                        directory: 'DOCUMENTS'
-                    });
-                    if (metaRes?.data) {
-                        const metaText = metaRes.data.trim().startsWith('{') ? metaRes.data : this.base64ToUtf8(metaRes.data);
-                        const meta = JSON.parse(metaText);
-                        if (meta && Array.isArray(meta.projects)) {
-                            const restoredAssets = [];
-                            for (const a of (meta.assets || [])) {
-                                let blob = null;
-                                if (a.relPath) {
-                                    try {
-                                        const imgFile = await Filesystem.readFile({
-                                            path: a.relPath,
-                                            directory: 'DOCUMENTS'
-                                        });
-                                        if (imgFile?.data) {
-                                            blob = this.base64ToBlob(`data:${a.mimeType || 'image/png'};base64,${imgFile.data}`, a.mimeType);
-                                        }
-                                    } catch (_) {}
-                                }
-                                restoredAssets.push({ ...a, blob });
-                            }
-                            return {
-                                settings: meta.settings || [],
-                                projects: meta.projects || [],
-                                nodes: meta.nodes || [],
-                                assets: restoredAssets,
-                                savedAt: meta.savedAt
-                            };
-                        }
-                    }
-                } catch (_) {}
+                    const rootListing = await Filesystem.readdir({ path: '', directory: 'DOCUMENTS' });
+                    const dirEntries = (rootListing.files || []).filter(e => typeof e !== 'string' && e.type === 'directory');
+                    if (!dirEntries.length) return null;
 
-                // 2순위: 메타 파일이 없어도 실제 폴더·마크다운(.md)·JSON·images 폴더 계층을 직접 스캔해 복원
-                try {
-                    const rootListing = await Filesystem.readdir({ path: baseDir, directory: 'DOCUMENTS' });
-                    const projEntries = (rootListing.files || []).filter(e => typeof e !== 'string' && e.type === 'directory');
-                    if (!projEntries.length) return null;
-
+                    let settings = [];
                     const projects = [];
                     const nodes = [];
                     const assets = [];
 
-                    const mimeFromExt = (name) => {
-                        const ext = name.split('.').pop()?.toLowerCase();
-                        if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
-                        if (ext === 'webp') return 'image/webp';
-                        if (ext === 'gif') return 'image/gif';
-                        return 'image/png';
-                    };
+                    for (const dirEntry of dirEntries) {
+                        const projDirName = dirEntry.name;
+                        if (!projDirName || projDirName.startsWith('.')) continue;
 
-                    const scanDir = async (dirPath, projectId, parentId, isRootProjDir = false) => {
-                        const listing = await Filesystem.readdir({ path: dirPath, directory: 'DOCUMENTS' });
-                        for (const entry of (listing.files || [])) {
-                            const name = typeof entry === 'string' ? entry : entry.name;
-                            const type = typeof entry === 'string' ? null : entry.type;
-                            if (!name || name.startsWith('.')) continue;
-                            const fullPath = `${dirPath}/${name}`;
+                        try {
+                            const metaRes = await Filesystem.readFile({
+                                path: `${projDirName}/${this.projectMetaFileName}`,
+                                directory: 'DOCUMENTS'
+                            });
+                            if (!metaRes?.data) continue;
 
-                            if (type === 'directory') {
-                                if (isRootProjDir && name === 'images') {
-                                    const imgListing = await Filesystem.readdir({ path: fullPath, directory: 'DOCUMENTS' });
-                                    for (const imgEntry of (imgListing.files || [])) {
-                                        const imgName = typeof imgEntry === 'string' ? imgEntry : imgEntry.name;
-                                        if (!imgName || imgName.startsWith('.')) continue;
+                            const metaText = metaRes.data.trim().startsWith('{') ? metaRes.data : this.base64ToUtf8(metaRes.data);
+                            const meta = JSON.parse(metaText);
+                            if (meta && meta.app === 'StoryWeaver' && meta.project) {
+                                if (!settings.length && Array.isArray(meta.settings)) {
+                                    settings = meta.settings;
+                                }
+                                projects.push(meta.project);
+                                nodes.push(...(meta.nodes || []));
+
+                                for (const a of (meta.assets || [])) {
+                                    let blob = null;
+                                    if (a.relPath) {
                                         try {
-                                            const imgData = await Filesystem.readFile({ path: `${fullPath}/${imgName}`, directory: 'DOCUMENTS' });
-                                            const mimeType = mimeFromExt(imgName);
-                                            const blob = imgData?.data ? this.base64ToBlob(`data:${mimeType};base64,${imgData.data}`, mimeType) : null;
-                                            assets.push({
-                                                id: 'asset_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                                                projectId,
-                                                fileName: imgName,
-                                                mimeType,
-                                                size: blob ? blob.size : 0,
-                                                blob,
-                                                createdAt: Date.now()
+                                            const imgFile = await Filesystem.readFile({
+                                                path: a.relPath,
+                                                directory: 'DOCUMENTS'
                                             });
+                                            if (imgFile?.data) {
+                                                blob = this.base64ToBlob(`data:${a.mimeType || 'image/png'};base64,${imgFile.data}`, a.mimeType);
+                                            }
                                         } catch (_) {}
                                     }
-                                } else {
-                                    const folderId = 'node_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-                                    nodes.push({
-                                        id: folderId,
-                                        projectId,
-                                        parentId,
-                                        type: 'folder',
-                                        title: name,
-                                        tags: [],
-                                        isExpanded: true,
-                                        order: Date.now(),
-                                        data: {},
-                                        createdAt: Date.now(),
-                                        updatedAt: Date.now()
-                                    });
-                                    await scanDir(fullPath, projectId, folderId, false);
+                                    assets.push({ ...a, blob });
                                 }
-                            } else if (name.endsWith('.md')) {
-                                const fileRes = await Filesystem.readFile({ path: fullPath, directory: 'DOCUMENTS' });
-                                const mdText = fileRes?.data ? (fileRes.data.includes('\n') || fileRes.data.startsWith('#') ? fileRes.data : this.base64ToUtf8(fileRes.data)) : '';
-                                const parsed = this.parseNoteMarkdownContent(mdText, name.replace(/\.md$/i, ''));
-                                nodes.push({
-                                    id: 'node_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                                    projectId,
-                                    parentId,
-                                    type: 'note',
-                                    title: parsed.title,
-                                    tags: parsed.tags,
-                                    order: Date.now(),
-                                    data: { content: parsed.content, properties: parsed.properties },
-                                    createdAt: Date.now(),
-                                    updatedAt: Date.now()
-                                });
-                            } else if (name.endsWith('.json')) {
-                                const fileRes = await Filesystem.readFile({ path: fullPath, directory: 'DOCUMENTS' });
-                                const jsonText = fileRes?.data ? (fileRes.data.trim().startsWith('{') ? fileRes.data : this.base64ToUtf8(fileRes.data)) : '{}';
-                                const parsed = JSON.parse(jsonText);
-                                nodes.push({
-                                    id: parsed.id || ('node_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
-                                    projectId,
-                                    parentId,
-                                    type: parsed.type || 'timeline',
-                                    title: parsed.title || name.replace(/\.json$/i, ''),
-                                    tags: parsed.tags || [],
-                                    order: Date.now(),
-                                    data: parsed.data || {},
-                                    createdAt: Date.now(),
-                                    updatedAt: Date.now()
-                                });
                             }
-                        }
-                    };
-
-                    for (const projEntry of projEntries) {
-                        const projId = 'proj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-                        projects.push({
-                            id: projId,
-                            title: projEntry.name,
-                            description: '공용 폴더 자동 백업에서 복원됨',
-                            createdAt: Date.now(),
-                            updatedAt: Date.now()
-                        });
-                        await scanDir(`${baseDir}/${projEntry.name}`, projId, null, true);
+                        } catch (_) {}
                     }
 
-                    return projects.length ? { settings: [], projects, nodes, assets } : null;
+                    return projects.length ? { settings, projects, nodes, assets } : null;
                 } catch (_) {
                     return null;
                 }
@@ -2040,7 +1952,7 @@
                     PickerModal.open('이전 폴더 자동 백업 데이터 발견', `
                         <div class="space-y-4">
                             <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                                기기 공용 폴더(<code>Documents/${this.autoBackupBaseDir}/</code>)에서 이전에 작성한 프로젝트 폴더와 노트 데이터를 발견했습니다.<br>
+                                기기 공용 폴더(<code>Documents/프로젝트명/</code>)에서 이전에 작성한 프로젝트 폴더와 노트 데이터를 발견했습니다.<br>
                                 <span class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
                                     • 프로젝트 ${parsed.projects.length}개 / 문서 ${(parsed.nodes || []).filter(n => n.type !== 'folder').length}개 / 이미지 ${(parsed.assets || []).length}개
                                 </span>
@@ -2063,7 +1975,7 @@
                 PickerModal.open('공용 폴더 트리에서 복원', `
                     <div class="space-y-4">
                         <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                            <code>Documents/${this.autoBackupBaseDir}/</code> 폴더에서 데이터를 불러옵니다.<br>
+                            <code>Documents/프로젝트명/</code> 폴더에서 데이터를 불러옵니다.<br>
                             <span class="text-xs text-slate-400">프로젝트 ${parsed.projects.length}개 • 문서 ${(parsed.nodes || []).filter(n => n.type !== 'folder').length}개 • 이미지 ${(parsed.assets || []).length}개</span>
                         </p>
                         <div class="flex justify-end gap-2">
@@ -3633,9 +3545,10 @@
             computeShortestRoundedEdge(from, to, allChars = [], laneIndex = 0, totalLanes = 1, globalIndex = 0) {
                 const halfW = 72;
                 const halfH = 40;
+                const portGap = 6; // 카드 테두리와 화살표 시작/끝점이 닿아 겹치지 않도록 바깥 여백 확보
                 const cornerRadius = 10;
                 const clearance = 14;
-                const spread = (laneIndex - (totalLanes - 1) / 2) * 16;
+                const spread = (laneIndex - (totalLanes - 1) / 2) * 18;
 
                 const obstacles = allChars
                     .filter(c => c.id !== from.id && c.id !== to.id)
@@ -3654,10 +3567,10 @@
                 const getPort = (card, side, offset = 0) => {
                     const clampX = Math.max(-halfW + 14, Math.min(halfW - 14, offset));
                     const clampY = Math.max(-halfH + 12, Math.min(halfH - 12, offset));
-                    if (side === 'right') return [card.x + halfW, card.y + clampY];
-                    if (side === 'left') return [card.x - halfW, card.y + clampY];
-                    if (side === 'bottom') return [card.x + clampX, card.y + halfH];
-                    return [card.x + clampX, card.y - halfH];
+                    if (side === 'right') return [card.x + halfW + portGap, card.y + clampY];
+                    if (side === 'left') return [card.x - halfW - portGap, card.y + clampY];
+                    if (side === 'bottom') return [card.x + clampX, card.y + halfH + portGap];
+                    return [card.x + clampX, card.y - halfH - portGap];
                 };
 
                 const hPrimary = dx >= 0 ? 'right' : 'left';
@@ -3665,9 +3578,9 @@
                 const vPrimary = dy >= 0 ? 'bottom' : 'top';
                 const vOpp = dy >= 0 ? 'top' : 'bottom';
 
-                const stub = 28 + (globalIndex % 4) * 10;
-                const midX = (from.x + to.x) / 2 + spread * 0.6;
-                const midY = (from.y + to.y) / 2 + spread * 0.6;
+                const stub = 28 + (globalIndex % 4) * 12;
+                const midX = (from.x + to.x) / 2 + spread * 0.7;
+                const midY = (from.y + to.y) / 2 + spread * 0.7;
 
                 const candidates = [];
 
@@ -3690,22 +3603,22 @@
                 // 3. ㄷ 형태 (U자 우회 직교)
                 const sRight = getPort(from, 'right', spread);
                 const eRight = getPort(to, 'right', -spread);
-                const maxRightX = Math.max(from.x, to.x) + halfW + stub;
+                const maxRightX = Math.max(from.x, to.x) + halfW + portGap + stub;
                 candidates.push([sRight, [maxRightX, sRight[1]], [maxRightX, eRight[1]], eRight]);
 
                 const sLeft = getPort(from, 'left', spread);
                 const eLeft = getPort(to, 'left', -spread);
-                const minLeftX = Math.min(from.x, to.x) - halfW - stub;
+                const minLeftX = Math.min(from.x, to.x) - halfW - portGap - stub;
                 candidates.push([sLeft, [minLeftX, sLeft[1]], [minLeftX, eLeft[1]], eLeft]);
 
                 const sBottom = getPort(from, 'bottom', spread);
                 const eBottom = getPort(to, 'bottom', -spread);
-                const maxBottomY = Math.max(from.y, to.y) + halfH + stub;
+                const maxBottomY = Math.max(from.y, to.y) + halfH + portGap + stub;
                 candidates.push([sBottom, [sBottom[0], maxBottomY], [eBottom[0], maxBottomY], eBottom]);
 
                 const sTop = getPort(from, 'top', spread);
                 const eTop = getPort(to, 'top', -spread);
-                const minTopY = Math.min(from.y, to.y) - halfH - stub;
+                const minTopY = Math.min(from.y, to.y) - halfH - portGap - stub;
                 candidates.push([sTop, [sTop[0], minTopY], [eTop[0], minTopY], eTop]);
 
                 // 4. 장애물 외곽 우회 ㄷ/ㄹ 후보
@@ -3737,11 +3650,12 @@
                     .map(cleanPolyline)
                     .filter(pts => pts.length >= 2 && !this.hasSharpZigZag(pts));
 
-                // 시작/도착 카드 내부를 관통하지 않는지 검사
+                // 시작/도착 카드 영역(테두리 및 외곽 버퍼 포함)과 겹치지 않는지 엄격히 검사
                 const hitsSelfCard = (pts) => {
+                    const pad = 2;
                     const selfBoxes = [
-                        { left: from.x - halfW + 2, right: from.x + halfW - 2, top: from.y - halfH + 2, bottom: from.y + halfH - 2 },
-                        { left: to.x - halfW + 2, right: to.x + halfW - 2, top: to.y - halfH + 2, bottom: to.y + halfH - 2 }
+                        { left: from.x - halfW - pad, right: from.x + halfW + pad, top: from.y - halfH - pad, bottom: from.y + halfH + pad },
+                        { left: to.x - halfW - pad, right: to.x + halfW + pad, top: to.y - halfH - pad, bottom: to.y + halfH + pad }
                     ];
                     return this.polylineHitsObstacles(pts, selfBoxes);
                 };
