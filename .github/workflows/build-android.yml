@@ -67,8 +67,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: 9. 플레이 스토어 출시용 서명 AAB 빌드 (Secrets 등록 시 실행)
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      - name: 9. 플레이 스토어 출시용 서명 AAB 빌드 (bundleRelease)
         working-directory: android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -76,6 +75,10 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "❌ ANDROID_KEYSTORE_BASE64 시크릿이 비어 있습니다! Settings > Secrets > Actions를 확인하세요."
+            exit 1
+          fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release-key.jks
           ./gradlew bundleRelease \
             -Pandroid.injected.signing.store.file="$(pwd)/app/release-key.jks" \
@@ -90,7 +93,6 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: 11. 완성된 스토어 출시용 서명 AAB 업로드
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: StoryWeaver-Release-AAB
