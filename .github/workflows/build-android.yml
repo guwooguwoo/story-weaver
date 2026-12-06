@@ -5,6 +5,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -13,27 +16,74 @@ jobs:
       - name: 1. 저장소 코드 가져오기
         uses: actions/checkout@v4
 
-      - name: 2. Node.js 20 설치
+      - name: 2. 빌드 버전 자동 증가 (versionCode +1, versionName 패치 증가)
+        run: |
+          python3 -c '
+          import json, os
+
+          ver_file = ".github/version.json"
+          os.makedirs(".github", exist_ok=True)
+
+          if os.path.exists(ver_file):
+              with open(ver_file, "r", encoding="utf-8") as f:
+                  ver = json.load(f)
+          else:
+              ver = {"major": 1, "minor": 0, "patch": 0, "versionCode": 1}
+
+          ver["versionCode"] = int(ver.get("versionCode", 1)) + 1
+          ver["patch"] = int(ver.get("patch", 0)) + 1
+          ver_name = f"{ver[\"major\"]}.{ver[\"minor\"]}.{ver[\"patch\"]}"
+
+          with open(ver_file, "w", encoding="utf-8") as f:
+              json.dump(ver, f, indent=2)
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"VERSION_CODE={ver[\"versionCode\"]}\n")
+              env.write(f"VERSION_NAME={ver_name}\n")
+
+          print(f"빌드 버전 적용 -> versionCode: {ver[\"versionCode\"]}, versionName: {ver_name}")
+          '
+
+      - name: 3. Node.js 20 설치
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: 3. Java JDK 17 설치 (Android 빌드 필수)
+      - name: 4. Java JDK 17 설치 (Android 빌드 필수)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 4. Capacitor 및 플러그인 설치
+      - name: 5. Capacitor 및 플러그인 설치
         run: npm install
 
-      - name: 5. Android 프로젝트 초기화 및 동기화
+      - name: 6. Android 프로젝트 초기화 및 동기화
         run: |
           npx cap init "StoryWeaver" "com.storyweaver.app" --web-dir www
           npx cap add android
           npx cap sync android
 
-      - name: 6. 준비된 투명 PNG 아이콘 자동 적용
+      - name: 7. Android app/build.gradle에 증가된 버전 반영
+        run: |
+          python3 -c '
+          import os, re
+
+          gradle_path = "android/app/build.gradle"
+          code = os.environ["VERSION_CODE"]
+          name = os.environ["VERSION_NAME"]
+
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          content = re.sub(r"versionCode\s+\d+", f"versionCode {code}", content)
+          content = re.sub(r"versionName\s+\"[^\"]+\"", f"versionName \"{name}\"", content)
+
+          with open(gradle_path, "w", encoding="utf-8") as f:
+              f.write(content)
+          '
+
+      - name: 8. 준비된 투명 PNG 아이콘 자동 적용
         run: |
           if [ -f "assets/icon-only.png" ]; then
             cp -f assets/icon-only.png assets/icon.png
@@ -43,7 +93,7 @@ jobs:
             echo "⚠️ assets/icon-only.png 파일을 찾을 수 없어 기본 아이콘으로 빌드합니다."
           fi
 
-      - name: 7. 안드로이드 파일 저장 권한(AndroidManifest.xml) 추가
+      - name: 9. 안드로이드 파일 저장 권한(AndroidManifest.xml) 추가
         run: |
           python3 -c '
           path = "android/app/src/main/AndroidManifest.xml"
@@ -61,13 +111,13 @@ jobs:
               f.write(content)
           '
 
-      - name: 8. 테스트용 APK 빌드 (assembleDebug)
+      - name: 10. 테스트용 APK 빌드 (assembleDebug)
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: 9. 플레이 스토어 출시용 서명 AAB 빌드 (bundleRelease)
+      - name: 11. 플레이 스토어 출시용 서명 AAB 빌드 (bundleRelease)
         working-directory: android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -86,14 +136,24 @@ jobs:
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 
-      - name: 10. 완성된 테스트용 APK 업로드
+      - name: 12. 증가된 버전 정보를 저장소에 커밋
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .github/version.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: bump android version to ${{ env.VERSION_NAME }} (${{ env.VERSION_CODE }}) [skip ci]"
+            git push
+          fi
+
+      - name: 13. 완성된 테스트용 APK 업로드
         uses: actions/upload-artifact@v4
         with:
-          name: StoryWeaver-Debug-APK
+          name: StoryWeaver-Debug-APK-v${{ env.VERSION_NAME }}(${{ env.VERSION_CODE }})
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: 11. 완성된 스토어 출시용 서명 AAB 업로드
+      - name: 14. 완성된 스토어 출시용 서명 AAB 업로드
         uses: actions/upload-artifact@v4
         with:
-          name: StoryWeaver-Release-AAB
+          name: StoryWeaver-Release-AAB-v${{ env.VERSION_NAME }}(${{ env.VERSION_CODE }})
           path: android/app/build/outputs/bundle/release/app-release.aab
