@@ -18,7 +18,7 @@ jobs:
 
       - name: 2. 빌드 버전 자동 증가 (versionCode +1, versionName 패치 증가)
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           import json, os
 
           ver_file = ".github/version.json"
@@ -32,17 +32,21 @@ jobs:
 
           ver["versionCode"] = int(ver.get("versionCode", 1)) + 1
           ver["patch"] = int(ver.get("patch", 0)) + 1
-          ver_name = f"{ver[\"major\"]}.{ver[\"minor\"]}.{ver[\"patch\"]}"
+          major = ver.get("major", 1)
+          minor = ver.get("minor", 0)
+          patch = ver.get("patch", 1)
+          code = ver["versionCode"]
+          ver_name = f"{major}.{minor}.{patch}"
 
           with open(ver_file, "w", encoding="utf-8") as f:
               json.dump(ver, f, indent=2)
 
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"VERSION_CODE={ver[\"versionCode\"]}\n")
+              env.write(f"VERSION_CODE={code}\n")
               env.write(f"VERSION_NAME={ver_name}\n")
 
-          print(f"빌드 버전 적용 -> versionCode: {ver[\"versionCode\"]}, versionName: {ver_name}")
-          '
+          print(f"빌드 버전 적용 -> versionCode: {code}, versionName: {ver_name}")
+          EOF
 
       - name: 3. Node.js 20 설치
         uses: actions/setup-node@v4
@@ -66,7 +70,7 @@ jobs:
 
       - name: 7. Android app/build.gradle에 증가된 버전 반영
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           import os, re
 
           gradle_path = "android/app/build.gradle"
@@ -77,11 +81,11 @@ jobs:
               content = f.read()
 
           content = re.sub(r"versionCode\s+\d+", f"versionCode {code}", content)
-          content = re.sub(r"versionName\s+\"[^\"]+\"", f"versionName \"{name}\"", content)
+          content = re.sub(r'versionName\s+"[^"]+"', f'versionName "{name}"', content)
 
           with open(gradle_path, "w", encoding="utf-8") as f:
               f.write(content)
-          '
+          EOF
 
       - name: 8. 준비된 투명 PNG 아이콘 자동 적용
         run: |
@@ -95,21 +99,21 @@ jobs:
 
       - name: 9. 안드로이드 파일 저장 권한(AndroidManifest.xml) 추가
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           path = "android/app/src/main/AndroidManifest.xml"
           with open(path, "r", encoding="utf-8") as f:
               content = f.read()
           perms = [
-              "<uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" />",
-              "<uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" />",
-              "<uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" />"
+              '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />',
+              '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />',
+              '<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />'
           ]
           for p in perms:
               if p not in content:
                   content = content.replace("<application", p + "\n    <application", 1)
           with open(path, "w", encoding="utf-8") as f:
               f.write(content)
-          '
+          EOF
 
       - name: 10. 테스트용 APK 빌드 (assembleDebug)
         working-directory: android
