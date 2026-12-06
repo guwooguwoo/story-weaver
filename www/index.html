@@ -456,8 +456,10 @@
             </section>
 
             <!-- [분할 크기 조절 핸들 (모바일 상·하 / 대화면 좌·우)] -->
-            <div id="mobile-split-resizer" class="hidden h-5 md:h-auto md:w-3.5 bg-slate-100/95 dark:bg-slate-900/95 border-y md:border-y-0 md:border-x border-slate-200 dark:border-slate-800 items-center justify-center cursor-row-resize md:cursor-col-resize touch-none shrink-0 z-10" title="드래그하여 분할 비율 조절">
-                <div class="w-10 h-1 md:w-1 md:h-10 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+            <div id="mobile-split-resizer" class="hidden h-2.5 md:h-auto md:w-2 bg-slate-100/95 dark:bg-slate-900/95 border-y md:border-y-0 md:border-x border-slate-200 dark:border-slate-800 items-center justify-center cursor-row-resize md:cursor-col-resize touch-none shrink-0 z-10" title="드래그하여 분할 비율 조절 / 중앙 탭 시 위치 스왑">
+                <button type="button" id="mobile-split-swap-handle" class="px-3 py-1 md:px-1 md:py-3 rounded-full flex items-center justify-center cursor-pointer active:scale-90 transition" title="상·하단 노트 위치 스왑">
+                    <div class="w-10 h-0.5 md:w-0.5 md:h-10 rounded-full bg-slate-400 dark:bg-slate-600 pointer-events-none"></div>
+                </button>
             </div>
 
             <!-- [패널 3: 하단(모바일) / 우측(태블릿·PC) 보조 에디터 뷰] -->
@@ -496,6 +498,13 @@
                     class="md:hidden fixed bottom-4 left-4 w-12 h-12 rounded-2xl bg-slate-900/60 dark:bg-slate-800/60 backdrop-blur-md text-white shadow-xl border border-slate-700/60 hover:bg-indigo-600/80 flex items-center justify-center transition active:scale-95 z-20"
                     title="파일 트리 및 탐색기 열기">
                 <i class="ph-bold ph-folder-notch-open text-xl"></i>
+            </button>
+
+            <!-- [우측 하단 플로팅 고정 새 항목 만들기 버튼] -->
+            <button id="btn-floating-new-node" onclick="WorkspaceUI.openNewNodeMenu()"
+                    class="fixed bottom-4 right-4 w-12 h-12 rounded-2xl bg-indigo-600/85 hover:bg-indigo-600 backdrop-blur-md text-white shadow-xl border border-indigo-400/50 flex items-center justify-center transition active:scale-95 z-20"
+                    title="새 항목 만들기">
+                <i class="ph-bold ph-plus text-xl"></i>
             </button>
         </div>
     </div>
@@ -3347,7 +3356,13 @@
                              style="transform: translate(${vp.x}px, ${vp.y}px) scale(${vp.scale}); transform-origin: 0 0;"
                              class="absolute inset-0 pointer-events-none">
 
-                            <div id="charmap-nodes-${pane}" class="pointer-events-auto z-10 relative">
+                            <svg id="charmap-svg-lines-${pane}" class="absolute overflow-visible w-[4000px] h-[4000px] -left-[2000px] -top-[2000px] pointer-events-none z-10">
+                                <g id="charmap-edge-lines-${pane}" transform="translate(2000, 2000)" opacity="0.78">
+                                    ${this.renderRelationLinesHTML(chars, rels, pane, node.id)}
+                                </g>
+                            </svg>
+
+                            <div id="charmap-nodes-${pane}" class="pointer-events-auto z-20 relative">
                                 ${chars.map(c => `
                                     <div data-char-id="${c.id}"
                                          style="left: ${c.x}px; top: ${c.y}px; border-color: ${c.color || '#6366f1'};"
@@ -3367,16 +3382,16 @@
                                     ${rels.map(r => {
                                         const col = r.color || '#6366f1';
                                         return `
-                                            <marker id="arrow-end-${pane}-${r.id}" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
-                                                <path d="M0,0 L0,6 L9,3 z" fill="${col}" />
+                                            <marker id="arrow-end-${pane}-${r.id}" markerWidth="6.5" markerHeight="6.5" refX="5.8" refY="2.2" orient="auto" markerUnits="strokeWidth">
+                                                <path d="M0,0 L0,4.4 L6.2,2.2 z" fill="${col}" />
                                             </marker>
-                                            <marker id="arrow-start-${pane}-${r.id}" markerWidth="10" markerHeight="10" refX="1" refY="3" orient="auto" markerUnits="strokeWidth">
-                                                <path d="M9,0 L9,6 L0,3 z" fill="${col}" />
+                                            <marker id="arrow-start-${pane}-${r.id}" markerWidth="6.5" markerHeight="6.5" refX="0.4" refY="2.2" orient="auto" markerUnits="strokeWidth">
+                                                <path d="M6.2,0 L6.2,4.4 L0,2.2 z" fill="${col}" />
                                             </marker>
                                         `;
                                     }).join('')}
                                 </defs>
-                                <g id="charmap-edges-${pane}" transform="translate(2000, 2000)" opacity="0.7">
+                                <g id="charmap-edges-${pane}" transform="translate(2000, 2000)">
                                     ${this.renderRelationEdgesHTML(chars, rels, pane, node.id)}
                                 </g>
                             </svg>
@@ -3405,7 +3420,7 @@
                 const dx = targetX - card.x;
                 const dy = targetY - card.y;
                 const len = Math.hypot(dx, dy);
-                if (len < 1) return { x: card.x, y: card.y };
+                if (len < 1) return { x: card.x + halfW, y: card.y };
 
                 const ux = dx / len;
                 const uy = dy / len;
@@ -3422,6 +3437,21 @@
                 return {
                     x: ox + ux * t,
                     y: oy + uy * t
+                };
+            },
+
+            snapPointToCardBorder(card, ptX, ptY, halfW = 72, halfH = 40) {
+                const dx = ptX - card.x;
+                const dy = ptY - card.y;
+                if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) {
+                    return { x: card.x + halfW, y: card.y };
+                }
+                const sx = Math.abs(dx) > 1e-5 ? halfW / Math.abs(dx) : Infinity;
+                const sy = Math.abs(dy) > 1e-5 ? halfH / Math.abs(dy) : Infinity;
+                const scale = Math.min(sx, sy);
+                return {
+                    x: card.x + dx * scale,
+                    y: card.y + dy * scale
                 };
             },
 
@@ -3545,9 +3575,8 @@
             computeShortestRoundedEdge(from, to, allChars = [], laneIndex = 0, totalLanes = 1, globalIndex = 0) {
                 const halfW = 72;
                 const halfH = 40;
-                const portGap = 6; // 카드 테두리와 화살표 시작/끝점이 닿아 겹치지 않도록 바깥 여백 확보
-                const cornerRadius = 10;
-                const clearance = 14;
+                const cornerRadius = 16;
+                const clearance = 22;
                 const spread = (laneIndex - (totalLanes - 1) / 2) * 18;
 
                 const obstacles = allChars
@@ -3561,132 +3590,215 @@
 
                 const dx = to.x - from.x;
                 const dy = to.y - from.y;
-                const absDx = Math.abs(dx);
-                const absDy = Math.abs(dy);
+                const len = Math.hypot(dx, dy);
+                const ux = len > 0 ? dx / len : 1;
+                const uy = len > 0 ? dy / len : 0;
+                const nx = -uy;
+                const ny = ux;
 
-                const getPort = (card, side, offset = 0) => {
-                    const clampX = Math.max(-halfW + 14, Math.min(halfW - 14, offset));
-                    const clampY = Math.max(-halfH + 12, Math.min(halfH - 12, offset));
-                    if (side === 'right') return [card.x + halfW + portGap, card.y + clampY];
-                    if (side === 'left') return [card.x - halfW - portGap, card.y + clampY];
-                    if (side === 'bottom') return [card.x + clampX, card.y + halfH + portGap];
-                    return [card.x + clampX, card.y - halfH - portGap];
+                const isPointInsideAnyCard = (px, py, pad = 12) => {
+                    return allChars.some(c =>
+                        px >= c.x - halfW - pad &&
+                        px <= c.x + halfW + pad &&
+                        py >= c.y - halfH - pad &&
+                        py <= c.y + halfH + pad
+                    );
                 };
 
-                const hPrimary = dx >= 0 ? 'right' : 'left';
-                const hOpp = dx >= 0 ? 'left' : 'right';
-                const vPrimary = dy >= 0 ? 'bottom' : 'top';
-                const vOpp = dy >= 0 ? 'top' : 'bottom';
-
-                const stub = 28 + (globalIndex % 4) * 12;
-                const midX = (from.x + to.x) / 2 + spread * 0.7;
-                const midY = (from.y + to.y) / 2 + spread * 0.7;
-
-                const candidates = [];
-
-                // 1. ㄱ / ㄴ 형태 (2세그먼트 직교)
-                const sH = getPort(from, hPrimary, spread);
-                const eV = getPort(to, vOpp, spread);
-                candidates.push([sH, [eV[0], sH[1]], eV]);
-
-                const sV = getPort(from, vPrimary, spread);
-                const eH = getPort(to, hOpp, spread);
-                candidates.push([sV, [sV[0], eH[1]], eH]);
-
-                // 2. ㄹ / Z 형태 (3세그먼트 직교)
-                const eHOpp = getPort(to, hOpp, -spread);
-                candidates.push([sH, [midX, sH[1]], [midX, eHOpp[1]], eHOpp]);
-
-                const eVOpp = getPort(to, vOpp, -spread);
-                candidates.push([sV, [sV[0], midY], [eVOpp[0], midY], eVOpp]);
-
-                // 3. ㄷ 형태 (U자 우회 직교)
-                const sRight = getPort(from, 'right', spread);
-                const eRight = getPort(to, 'right', -spread);
-                const maxRightX = Math.max(from.x, to.x) + halfW + portGap + stub;
-                candidates.push([sRight, [maxRightX, sRight[1]], [maxRightX, eRight[1]], eRight]);
-
-                const sLeft = getPort(from, 'left', spread);
-                const eLeft = getPort(to, 'left', -spread);
-                const minLeftX = Math.min(from.x, to.x) - halfW - portGap - stub;
-                candidates.push([sLeft, [minLeftX, sLeft[1]], [minLeftX, eLeft[1]], eLeft]);
-
-                const sBottom = getPort(from, 'bottom', spread);
-                const eBottom = getPort(to, 'bottom', -spread);
-                const maxBottomY = Math.max(from.y, to.y) + halfH + portGap + stub;
-                candidates.push([sBottom, [sBottom[0], maxBottomY], [eBottom[0], maxBottomY], eBottom]);
-
-                const sTop = getPort(from, 'top', spread);
-                const eTop = getPort(to, 'top', -spread);
-                const minTopY = Math.min(from.y, to.y) - halfH - portGap - stub;
-                candidates.push([sTop, [sTop[0], minTopY], [eTop[0], minTopY], eTop]);
-
-                // 4. 장애물 외곽 우회 ㄷ/ㄹ 후보
-                if (obstacles.length > 0) {
-                    const obRight = Math.max(...obstacles.map(b => b.right)) + stub * 0.6;
-                    const obLeft = Math.min(...obstacles.map(b => b.left)) - stub * 0.6;
-                    const obBottom = Math.max(...obstacles.map(b => b.bottom)) + stub * 0.6;
-                    const obTop = Math.min(...obstacles.map(b => b.top)) - stub * 0.6;
-
-                    candidates.push([sRight, [obRight, sRight[1]], [obRight, eRight[1]], eRight]);
-                    candidates.push([sLeft, [obLeft, sLeft[1]], [obLeft, eLeft[1]], eLeft]);
-                    candidates.push([sBottom, [sBottom[0], obBottom], [eBottom[0], obBottom], eBottom]);
-                    candidates.push([sTop, [sTop[0], obTop], [eTop[0], obTop], eTop]);
-                }
-
-                // 연속 중복 좌표 정리
-                const cleanPolyline = (pts) => {
-                    const out = [pts[0]];
-                    for (let i = 1; i < pts.length; i++) {
-                        const prev = out[out.length - 1];
-                        if (Math.hypot(pts[i][0] - prev[0], pts[i][1] - prev[1]) > 1) {
-                            out.push(pts[i]);
+                const findBestLabelPos = (pts, fallbackX, fallbackY) => {
+                    if (!isPointInsideAnyCard(fallbackX, fallbackY, 14)) {
+                        return { x: fallbackX, y: fallbackY };
+                    }
+                    let bestSeg = null;
+                    let bestLen = -1;
+                    for (let i = 0; i < pts.length - 1; i++) {
+                        const segLen = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+                        if (segLen > bestLen) {
+                            bestLen = segLen;
+                            bestSeg = [pts[i], pts[i + 1]];
                         }
                     }
-                    return out;
+                    if (bestSeg) {
+                        const ratios = [0.5, 0.35, 0.65, 0.25, 0.75];
+                        for (const r of ratios) {
+                            const cx = bestSeg[0][0] + (bestSeg[1][0] - bestSeg[0][0]) * r;
+                            const cy = bestSeg[0][1] + (bestSeg[1][1] - bestSeg[0][1]) * r;
+                            if (!isPointInsideAnyCard(cx, cy, 12)) {
+                                return { x: cx, y: cy };
+                            }
+                        }
+                    }
+                    return { x: fallbackX, y: fallbackY };
                 };
 
-                const cleaned = candidates
-                    .map(cleanPolyline)
-                    .filter(pts => pts.length >= 2 && !this.hasSharpZigZag(pts));
+                // 1. 동일 인물 쌍에 다중 관계가 있을 경우: 서로 반대 방향으로 휘어지며 시작·도착점 모두 카드 외곽선에 스냅
+                if (totalLanes > 1 && len > 20) {
+                    const sign = (laneIndex % 2 === 0 ? 1 : -1) * (from.id < to.id ? 1 : -1);
+                    const tier = Math.floor(laneIndex / 2) + 1;
+                    const arcOffset = sign * Math.min(76, Math.max(32, len * 0.18)) * tier;
+                    const ctrlX = (from.x + to.x) / 2 + nx * arcOffset;
+                    const ctrlY = (from.y + to.y) / 2 + ny * arcOffset;
 
-                // 시작/도착 카드 영역(테두리 및 외곽 버퍼 포함)과 겹치지 않는지 엄격히 검사
-                const hitsSelfCard = (pts) => {
-                    const pad = 2;
+                    const rawStart = this.getCardBoundaryPoint(from, ctrlX, ctrlY, halfW, halfH, spread * 0.4);
+                    const rawEnd = this.getCardBoundaryPoint(to, ctrlX, ctrlY, halfW, halfH, -spread * 0.4);
+                    const startPt = this.snapPointToCardBorder(from, rawStart.x, rawStart.y, halfW, halfH);
+                    const endPt = this.snapPointToCardBorder(to, rawEnd.x, rawEnd.y, halfW, halfH);
+
+                    const samplePts = [];
+                    const steps = 14;
+                    for (let s = 0; s <= steps; s++) {
+                        const t = s / steps;
+                        const mt = 1 - t;
+                        const sx = mt * mt * startPt.x + 2 * mt * t * ctrlX + t * t * endPt.x;
+                        const sy = mt * mt * startPt.y + 2 * mt * t * ctrlY + t * t * endPt.y;
+                        samplePts.push([sx, sy]);
+                    }
+
+                    if (!this.polylineHitsObstacles(samplePts, obstacles)) {
+                        const midX = 0.25 * startPt.x + 0.5 * ctrlX + 0.25 * endPt.x;
+                        const midY = 0.25 * startPt.y + 0.5 * ctrlY + 0.25 * endPt.y;
+                        const labelPos = findBestLabelPos(samplePts, midX, midY);
+                        return {
+                            isCurve: true,
+                            points: [[startPt.x, startPt.y], [ctrlX, ctrlY], [endPt.x, endPt.y]],
+                            samplePoints: samplePts,
+                            d: `M ${startPt.x.toFixed(1)} ${startPt.y.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${endPt.x.toFixed(1)} ${endPt.y.toFixed(1)}`,
+                            labelX: labelPos.x,
+                            labelY: labelPos.y
+                        };
+                    }
+                }
+
+                // 2. 단일 관계이면서 중간에 장애물이 없을 때: 시작·도착점 모두 카드 외곽선 정중앙/경계에 정확히 스냅된 직선 연결
+                const rawStart = this.getCardBoundaryPoint(from, to.x, to.y, halfW, halfH, spread);
+                const rawEnd = this.getCardBoundaryPoint(to, from.x, from.y, halfW, halfH, -spread);
+                const startPt = this.snapPointToCardBorder(from, rawStart.x, rawStart.y, halfW, halfH);
+                const endPt = this.snapPointToCardBorder(to, rawEnd.x, rawEnd.y, halfW, halfH);
+                const directPts = [[startPt.x, startPt.y], [endPt.x, endPt.y]];
+
+                if (!this.polylineHitsObstacles(directPts, obstacles)) {
+                    const mid = this.polylineMidpoint(directPts);
+                    const labelPos = findBestLabelPos(directPts, mid.x, mid.y);
+                    return {
+                        isCurve: false,
+                        points: directPts,
+                        samplePoints: directPts,
+                        d: this.buildRoundedPath(directPts, cornerRadius),
+                        labelX: labelPos.x,
+                        labelY: labelPos.y
+                    };
+                }
+
+                // 3. 다른 카드가 가로막고 있을 때: 시작·도착 포트를 카드 외곽선(테두리)에 밀착시킨 우회 경로 탐색
+                const candidates = [];
+                const clampedSpreadX = Math.max(-halfW + 14, Math.min(halfW - 14, spread));
+                const clampedSpreadY = Math.max(-halfH + 12, Math.min(halfH - 12, spread));
+
+                const sTop = [from.x + clampedSpreadX, from.y - halfH];
+                const sBottom = [from.x + clampedSpreadX, from.y + halfH];
+                const sLeft = [from.x - halfW, from.y + clampedSpreadY];
+                const sRight = [from.x + halfW, from.y + clampedSpreadY];
+
+                const eTop = [to.x + clampedSpreadX, to.y - halfH];
+                const eBottom = [to.x + clampedSpreadX, to.y + halfH];
+                const eLeft = [to.x - halfW, to.y + clampedSpreadY];
+                const eRight = [to.x + halfW, to.y + clampedSpreadY];
+
+                // 3-A. 수직·수평 직각(L자 및 ㄷ자) 외곽 우회 경로만 생성 (대각선 꺾임 배제)
+                const blockingObs = obstacles.filter(box =>
+                    this.segmentIntersectsRoundedBox(startPt.x, startPt.y, endPt.x, endPt.y, box)
+                );
+                const activeObs = blockingObs.length ? blockingObs : obstacles;
+
+                candidates.push([sRight, [eTop[0], sRight[1]], eTop]);
+                candidates.push([sRight, [eBottom[0], sRight[1]], eBottom]);
+                candidates.push([sLeft, [eTop[0], sLeft[1]], eTop]);
+                candidates.push([sLeft, [eBottom[0], sLeft[1]], eBottom]);
+                candidates.push([sTop, [sTop[0], eLeft[1]], eLeft]);
+                candidates.push([sTop, [sTop[0], eRight[1]], eRight]);
+                candidates.push([sBottom, [sBottom[0], eLeft[1]], eLeft]);
+                candidates.push([sBottom, [sBottom[0], eRight[1]], eRight]);
+
+                const pad = 20 + Math.abs(spread) * 0.45;
+                const xRails = new Set([(from.x + to.x) / 2 + spread * 0.5]);
+                const yRails = new Set([(from.y + to.y) / 2 + spread * 0.5]);
+
+                activeObs.forEach(box => {
+                    xRails.add(box.left - pad);
+                    xRails.add(box.right + pad);
+                    yRails.add(box.top - pad);
+                    yRails.add(box.bottom + pad);
+                });
+
+                if (obstacles.length > 0) {
+                    xRails.add(Math.min(...obstacles.map(b => b.left)) - pad);
+                    xRails.add(Math.max(...obstacles.map(b => b.right)) + pad);
+                    yRails.add(Math.min(...obstacles.map(b => b.top)) - pad);
+                    yRails.add(Math.max(...obstacles.map(b => b.bottom)) + pad);
+                }
+
+                xRails.forEach(rx => {
+                    const sPort = rx >= from.x ? sRight : sLeft;
+                    const ePort = rx >= to.x ? eRight : eLeft;
+                    candidates.push([sPort, [rx, sPort[1]], [rx, ePort[1]], ePort]);
+
+                    const sVert = to.y >= from.y ? sBottom : sTop;
+                    const eVert = to.y >= from.y ? eTop : eBottom;
+                    const midY1 = sVert[1] + (to.y >= from.y ? 20 : -20);
+                    const midY2 = eVert[1] + (to.y >= from.y ? -20 : 20);
+                    candidates.push([sVert, [sVert[0], midY1], [rx, midY1], [rx, midY2], [eVert[0], midY2], eVert]);
+                });
+
+                yRails.forEach(ry => {
+                    const sPort = ry >= from.y ? sBottom : sTop;
+                    const ePort = ry >= to.y ? eBottom : eTop;
+                    candidates.push([sPort, [sPort[0], ry], [ePort[0], ry], ePort]);
+
+                    const sHoriz = to.x >= from.x ? sRight : sLeft;
+                    const eHoriz = to.x >= from.x ? eLeft : eRight;
+                    const midX1 = sHoriz[0] + (to.x >= from.x ? 20 : -20);
+                    const midX2 = eHoriz[0] + (to.x >= from.x ? -20 : 20);
+                    candidates.push([sHoriz, [midX1, sHoriz[1]], [midX1, ry], [midX2, ry], [midX2, eHoriz[1]], eHoriz]);
+                });
+
+                const hitsSelfCardInterior = (pts) => {
+                    const innerPad = -4;
                     const selfBoxes = [
-                        { left: from.x - halfW - pad, right: from.x + halfW + pad, top: from.y - halfH - pad, bottom: from.y + halfH + pad },
-                        { left: to.x - halfW - pad, right: to.x + halfW + pad, top: to.y - halfH - pad, bottom: to.y + halfH + pad }
+                        { left: from.x - halfW - innerPad, right: from.x + halfW + innerPad, top: from.y - halfH - innerPad, bottom: from.y + halfH + innerPad },
+                        { left: to.x - halfW - innerPad, right: to.x + halfW + innerPad, top: to.y - halfH - innerPad, bottom: to.y + halfH + innerPad }
                     ];
                     return this.polylineHitsObstacles(pts, selfBoxes);
                 };
 
-                const clearPaths = cleaned.filter(pts => !hitsSelfCard(pts) && !this.polylineHitsObstacles(pts, obstacles));
-                const semiClearPaths = cleaned.filter(pts => !hitsSelfCard(pts));
+                const clearPaths = candidates.filter(pts => !hitsSelfCardInterior(pts) && !this.polylineHitsObstacles(pts, obstacles));
+                const semiClearPaths = candidates.filter(pts => !hitsSelfCardInterior(pts));
 
-                // 거리 비율에 따라 ㄱ/ㄴ/ㄹ 우선순위 가중치 부여
-                const scorePath = (pts) => {
-                    let score = this.polylineLength(pts);
-                    if (pts.length === 3 && (absDx < halfW * 1.4 || absDy < halfH * 1.4)) {
-                        score += 120;
-                    }
-                    return score;
-                };
+                const pool = clearPaths.length > 0 ? clearPaths : (semiClearPaths.length > 0 ? semiClearPaths : candidates);
+                pool.sort((a, b) => this.polylineLength(a) - this.polylineLength(b));
 
-                const pool = clearPaths.length > 0 ? clearPaths : (semiClearPaths.length > 0 ? semiClearPaths : cleaned);
-                pool.sort((a, b) => scorePath(a) - scorePath(b));
+                const bestPts = pool[0] || directPts;
+                // 최종 경로의 시작점과 도착점을 카드 외곽선에 한 번 더 정밀 스냅
+                if (bestPts.length >= 2) {
+                    const snappedStart = this.snapPointToCardBorder(from, bestPts[0][0], bestPts[0][1], halfW, halfH);
+                    const snappedEnd = this.snapPointToCardBorder(to, bestPts[bestPts.length - 1][0], bestPts[bestPts.length - 1][1], halfW, halfH);
+                    bestPts[0] = [snappedStart.x, snappedStart.y];
+                    bestPts[bestPts.length - 1] = [snappedEnd.x, snappedEnd.y];
+                }
 
-                const bestPts = pool[0] || [sH, [midX, sH[1]], [midX, eHOpp[1]], eHOpp];
                 const mid = this.polylineMidpoint(bestPts);
+                const labelPos = findBestLabelPos(bestPts, mid.x, mid.y);
 
                 return {
+                    isCurve: false,
                     points: bestPts,
+                    samplePoints: bestPts,
                     d: this.buildRoundedPath(bestPts, cornerRadius),
-                    labelX: mid.x,
-                    labelY: mid.y
+                    labelX: labelPos.x,
+                    labelY: labelPos.y
                 };
             },
 
-            renderRelationEdgesHTML(chars, rels, pane, nodeId) {
+            buildComputedEdgeList(chars, rels) {
                 const pairCounts = {};
                 const pairSeen = {};
                 rels.forEach(r => {
@@ -3694,10 +3806,11 @@
                     pairCounts[key] = (pairCounts[key] || 0) + 1;
                 });
 
-                return rels.map((r, globalIdx) => {
+                const list = [];
+                rels.forEach((r, globalIdx) => {
                     const from = chars.find(c => c.id === r.fromId);
                     const to = chars.find(c => c.id === r.toId);
-                    if (!from || !to) return '';
+                    if (!from || !to) return;
 
                     const key = [r.fromId, r.toId].sort().join('__');
                     const laneIdx = pairSeen[key] || 0;
@@ -3705,9 +3818,207 @@
                     const totalLanes = pairCounts[key] || 1;
 
                     const edge = this.computeShortestRoundedEdge(from, to, chars, laneIdx, totalLanes, globalIdx);
-                    const isBi = r.direction === 'bidirectional';
-                    const col = r.color || '#6366f1';
+                    list.push({ rel: r, edge });
+                });
 
+                this.applyBridgeIntersections(list);
+                return list;
+            },
+
+            getSegmentIntersection(p1, p2, p3, p4) {
+                const x1 = p1[0], y1 = p1[1];
+                const x2 = p2[0], y2 = p2[1];
+                const x3 = p3[0], y3 = p3[1];
+                const x4 = p4[0], y4 = p4[1];
+
+                const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+                if (Math.abs(denom) < 1e-6) return null;
+
+                const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
+                const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
+
+                if (t > 0.04 && t < 0.96 && u > 0.04 && u < 0.96) {
+                    return {
+                        x: x1 + t * (x2 - x1),
+                        y: y1 + t * (y2 - y1),
+                        t
+                    };
+                }
+                return null;
+            },
+
+            getRoundedDisplaySegments(edge, cornerRadius = 16) {
+                const pts = edge.points || [];
+                if (edge.isCurve && edge.samplePoints && edge.samplePoints.length >= 2) {
+                    const segs = [];
+                    for (let i = 0; i < edge.samplePoints.length - 1; i++) {
+                        segs.push([edge.samplePoints[i], edge.samplePoints[i + 1]]);
+                    }
+                    return segs;
+                }
+                if (pts.length <= 2) {
+                    return pts.length === 2 ? [[pts[0], pts[1]]] : [];
+                }
+
+                const segs = [];
+                let cursor = pts[0];
+                for (let i = 1; i < pts.length - 1; i++) {
+                    const [px, py] = pts[i - 1];
+                    const [cx, cy] = pts[i];
+                    const [nx, ny] = pts[i + 1];
+
+                    const v1x = px - cx;
+                    const v1y = py - cy;
+                    const v2x = nx - cx;
+                    const v2y = ny - cy;
+                    const len1 = Math.hypot(v1x, v1y);
+                    const len2 = Math.hypot(v2x, v2y);
+
+                    if (len1 < 1 || len2 < 1) {
+                        segs.push([cursor, [cx, cy]]);
+                        cursor = [cx, cy];
+                        continue;
+                    }
+
+                    const r = Math.min(cornerRadius, len1 * 0.45, len2 * 0.45);
+                    const sPt = [cx + (v1x / len1) * r, cy + (v1y / len1) * r];
+                    const ePt = [cx + (v2x / len2) * r, cy + (v2y / len2) * r];
+
+                    segs.push([cursor, sPt]);
+                    const steps = 6;
+                    let prevArcPt = sPt;
+                    for (let s = 1; s <= steps; s++) {
+                        const t = s / steps;
+                        const mt = 1 - t;
+                        const ax = mt * mt * sPt[0] + 2 * mt * t * cx + t * t * ePt[0];
+                        const ay = mt * mt * sPt[1] + 2 * mt * t * cy + t * t * ePt[1];
+                        segs.push([prevArcPt, [ax, ay]]);
+                        prevArcPt = [ax, ay];
+                    }
+                    cursor = ePt;
+                }
+                segs.push([cursor, pts[pts.length - 1]]);
+                return segs;
+            },
+
+            buildBridgedPolyline(pts, crossings, bridgeRadius = 6) {
+                const segments = [];
+                for (let i = 0; i < pts.length - 1; i++) {
+                    const a = pts[i];
+                    const b = pts[i + 1];
+                    const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                    if (segLen < 1) continue;
+
+                    const ux = (b[0] - a[0]) / segLen;
+                    const uy = (b[1] - a[1]) / segLen;
+                    const segCrossings = crossings
+                        .filter(c => c.segIdx === i)
+                        .sort((c1, c2) => c1.t - c2.t);
+
+                    let cursorDist = 0;
+                    for (const cross of segCrossings) {
+                        const hitDist = cross.t * segLen;
+                        const effectiveRadius = Math.min(bridgeRadius, Math.max(3.5, (segLen - 4) / 2));
+                        const startDist = hitDist - effectiveRadius;
+                        const endDist = hitDist + effectiveRadius;
+
+                        if (startDist >= cursorDist + 1 && endDist <= segLen - 1) {
+                            const sx = a[0] + ux * startDist;
+                            const sy = a[1] + uy * startDist;
+                            const ex = a[0] + ux * endDist;
+                            const ey = a[1] + uy * endDist;
+
+                            segments.push({
+                                type: 'line',
+                                from: [a[0] + ux * cursorDist, a[1] + uy * cursorDist],
+                                to: [sx, sy]
+                            });
+
+                            const sweep = (ux > 0 || (Math.abs(ux) <= 1e-4 && uy > 0)) ? 1 : 0;
+                            segments.push({
+                                type: 'bridge',
+                                from: [sx, sy],
+                                to: [ex, ey],
+                                center: [cross.x, cross.y],
+                                radius: effectiveRadius,
+                                ux,
+                                uy,
+                                sweep
+                            });
+                            cursorDist = endDist;
+                        }
+                    }
+
+                    segments.push({
+                        type: 'line',
+                        from: [a[0] + ux * cursorDist, a[1] + uy * cursorDist],
+                        to: [b[0], b[1]]
+                    });
+                }
+
+                if (!segments.length) return { d: '', segments: [] };
+                let d = `M ${segments[0].from[0].toFixed(1)} ${segments[0].from[1].toFixed(1)}`;
+                for (const seg of segments) {
+                    if (seg.type === 'line') {
+                        d += ` L ${seg.to[0].toFixed(1)} ${seg.to[1].toFixed(1)}`;
+                    } else {
+                        d += ` A ${seg.radius.toFixed(1)} ${seg.radius.toFixed(1)} 0 0 ${seg.sweep} ${seg.to[0].toFixed(1)} ${seg.to[1].toFixed(1)}`;
+                    }
+                }
+                return { d, segments };
+            },
+
+            applyBridgeIntersections(edgeList) {
+                const bridgeRadius = 6;
+                const displaySegsCache = edgeList.map(item => this.getRoundedDisplaySegments(item.edge, 16));
+
+                for (let i = 0; i < edgeList.length; i++) {
+                    const curr = edgeList[i];
+                    const currPts = curr.edge.samplePoints || curr.edge.points;
+                    curr.edge.bridgeSegments = null;
+                    if (!currPts || currPts.length < 2) continue;
+
+                    const crossings = [];
+                    for (let j = 0; j < i; j++) {
+                        const prev = edgeList[j];
+                        const prevSegs = displaySegsCache[j];
+                        if (!prevSegs || !prevSegs.length) continue;
+
+                        for (let s1 = 0; s1 < currPts.length - 1; s1++) {
+                            for (let s2 = 0; s2 < prevSegs.length; s2++) {
+                                const hit = this.getSegmentIntersection(
+                                    currPts[s1], currPts[s1 + 1],
+                                    prevSegs[s2][0], prevSegs[s2][1]
+                                );
+                                if (hit) {
+                                    const isNearExisting = crossings.some(c => Math.hypot(c.x - hit.x, c.y - hit.y) < 10);
+                                    if (!isNearExisting) {
+                                        crossings.push({
+                                            segIdx: s1,
+                                            t: hit.t,
+                                            x: hit.x,
+                                            y: hit.y
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (crossings.length > 0) {
+                        const bridged = this.buildBridgedPolyline(currPts, crossings, bridgeRadius);
+                        if (bridged.d) {
+                            curr.edge.d = bridged.d;
+                            curr.edge.bridgeSegments = bridged.segments;
+                        }
+                    }
+                }
+            },
+
+            renderRelationLinesHTML(chars, rels, pane, nodeId) {
+                const computed = this.buildComputedEdgeList(chars, rels);
+                return computed.map(({ rel: r, edge }) => {
+                    const col = r.color || '#6366f1';
                     return `
                         <g class="pointer-events-auto cursor-pointer" onclick="event.stopPropagation(); CharacterMapEditor.openRelationManagerModal('${nodeId}', '${pane}', '${r.id}')">
                             <path d="${edge.d}" stroke="transparent" stroke-width="18" fill="none" />
@@ -3716,12 +4027,33 @@
                                   stroke-width="2.5"
                                   stroke-linejoin="round"
                                   stroke-linecap="round"
+                                  fill="none" />
+                        </g>
+                    `;
+                }).join('');
+            },
+
+            renderRelationEdgesHTML(chars, rels, pane, nodeId) {
+                const computed = this.buildComputedEdgeList(chars, rels);
+                return computed.map(({ rel: r, edge }) => {
+                    const isBi = r.direction === 'bidirectional';
+                    const col = r.color || '#6366f1';
+                    const startPt = edge.points?.[0];
+
+                    return `
+                        <g class="pointer-events-auto cursor-pointer" onclick="event.stopPropagation(); CharacterMapEditor.openRelationManagerModal('${nodeId}', '${pane}', '${r.id}')">
+                            <path d="${edge.d}"
+                                  stroke="transparent"
+                                  stroke-width="2.5"
                                   fill="none"
                                   marker-end="url(#arrow-end-${pane}-${r.id})"
                                   ${isBi ? `marker-start="url(#arrow-start-${pane}-${r.id})"` : ''} />
+                            ${(!isBi && startPt) ? `
+                                <circle cx="${startPt[0].toFixed(1)}" cy="${startPt[1].toFixed(1)}" r="4.2" fill="${col}" />
+                            ` : ''}
                             ${r.label ? `
                                 <g transform="translate(${edge.labelX}, ${edge.labelY})">
-                                    <rect x="-46" y="-12" width="92" height="24" rx="8" fill="#1e293b" fill-opacity="0.92" stroke="${col}" stroke-width="1.5" />
+                                    <rect x="-46" y="-12" width="92" height="24" rx="8" fill="#1e293b" fill-opacity="0.94" stroke="${col}" stroke-width="1.5" />
                                     <text x="0" y="4" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700">${AssetManager.escapeHtml(r.label)}</text>
                                 </g>
                             ` : ''}
@@ -3746,24 +4078,7 @@
 
                     const halfW = 72;
                     const halfH = 40;
-                    const pairCounts = {};
-                    const pairSeen = {};
-                    rels.forEach(r => {
-                        const key = [r.fromId, r.toId].sort().join('__');
-                        pairCounts[key] = (pairCounts[key] || 0) + 1;
-                    });
-
-                    const computedEdges = [];
-                    rels.forEach((r, globalIdx) => {
-                        const from = chars.find(c => c.id === r.fromId);
-                        const to = chars.find(c => c.id === r.toId);
-                        if (!from || !to) return;
-                        const key = [r.fromId, r.toId].sort().join('__');
-                        const laneIdx = pairSeen[key] || 0;
-                        pairSeen[key] = laneIdx + 1;
-                        const edge = this.computeShortestRoundedEdge(from, to, chars, laneIdx, pairCounts[key] || 1, globalIdx);
-                        computedEdges.push({ rel: r, edge });
-                    });
+                    const computedEdges = this.buildComputedEdgeList(chars, rels);
 
                     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
                     chars.forEach(c => {
@@ -3773,7 +4088,7 @@
                         maxY = Math.max(maxY, c.y + halfH);
                     });
                     computedEdges.forEach(({ rel, edge }) => {
-                        edge.points.forEach(([px, py]) => {
+                        (edge.samplePoints || edge.points).forEach(([px, py]) => {
                             minX = Math.min(minX, px);
                             maxX = Math.max(maxX, px);
                             minY = Math.min(minY, py);
@@ -3847,14 +4162,14 @@
 
                     const drawArrowHead = (tipX, tipY, fromX, fromY, color) => {
                         const angle = Math.atan2(tipY - fromY, tipX - fromX);
-                        const headLen = 11;
+                        const headLen = 7.5;
                         ctx.save();
                         ctx.translate(tipX, tipY);
                         ctx.rotate(angle);
                         ctx.beginPath();
                         ctx.moveTo(0, 0);
-                        ctx.lineTo(-headLen, -5);
-                        ctx.lineTo(-headLen, 5);
+                        ctx.lineTo(-headLen, -3.4);
+                        ctx.lineTo(-headLen, 3.4);
                         ctx.closePath();
                         ctx.fillStyle = color;
                         ctx.fill();
@@ -3870,71 +4185,62 @@
                         return str + '…';
                     };
 
-                    // 3. 관계 화살표 및 라벨 렌더링
+                    // 3. 하단 레이어: 관계 화살표 연결선 (카드 본체 아래)
                     computedEdges.forEach(({ rel, edge }) => {
                         const col = rel.color || '#6366f1';
                         const pts = edge.points.map(([px, py]) => [px + offsetX, py + offsetY]);
 
                         ctx.save();
-                        ctx.globalAlpha = 0.8;
+                        ctx.globalAlpha = 0.82;
                         ctx.strokeStyle = col;
                         ctx.lineWidth = 2.5;
                         ctx.lineJoin = 'round';
                         ctx.lineCap = 'round';
 
                         ctx.beginPath();
-                        ctx.moveTo(pts[0][0], pts[0][1]);
-                        for (let i = 1; i < pts.length - 1; i++) {
-                            const [px, py] = pts[i - 1];
-                            const [cx, cy] = pts[i];
-                            const [nx, ny] = pts[i + 1];
-                            const v1x = px - cx, v1y = py - cy;
-                            const v2x = nx - cx, v2y = ny - cy;
-                            const len1 = Math.hypot(v1x, v1y);
-                            const len2 = Math.hypot(v2x, v2y);
-                            if (len1 < 1 || len2 < 1) {
-                                ctx.lineTo(cx, cy);
-                                continue;
+                        if (edge.bridgeSegments && edge.bridgeSegments.length > 0) {
+                            const firstPt = edge.bridgeSegments[0].from;
+                            ctx.moveTo(firstPt[0] + offsetX, firstPt[1] + offsetY);
+                            for (const seg of edge.bridgeSegments) {
+                                if (seg.type === 'line') {
+                                    ctx.lineTo(seg.to[0] + offsetX, seg.to[1] + offsetY);
+                                } else {
+                                    const cx = seg.center[0] + offsetX;
+                                    const cy = seg.center[1] + offsetY;
+                                    const startAngle = Math.atan2(seg.from[1] - seg.center[1], seg.from[0] - seg.center[0]);
+                                    const endAngle = Math.atan2(seg.to[1] - seg.center[1], seg.to[0] - seg.center[0]);
+                                    ctx.arc(cx, cy, seg.radius, startAngle, endAngle, seg.sweep === 0);
+                                }
                             }
-                            const r = Math.min(16, len1 * 0.45, len2 * 0.45);
-                            ctx.lineTo(cx + (v1x / len1) * r, cy + (v1y / len1) * r);
-                            ctx.quadraticCurveTo(cx, cy, cx + (v2x / len2) * r, cy + (v2y / len2) * r);
+                        } else if (edge.isCurve && pts.length === 3) {
+                            ctx.moveTo(pts[0][0], pts[0][1]);
+                            ctx.quadraticCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1]);
+                        } else {
+                            ctx.moveTo(pts[0][0], pts[0][1]);
+                            for (let i = 1; i < pts.length - 1; i++) {
+                                const [px, py] = pts[i - 1];
+                                const [cx, cy] = pts[i];
+                                const [nx, ny] = pts[i + 1];
+                                const v1x = px - cx, v1y = py - cy;
+                                const v2x = nx - cx, v2y = ny - cy;
+                                const len1 = Math.hypot(v1x, v1y);
+                                const len2 = Math.hypot(v2x, v2y);
+                                if (len1 < 1 || len2 < 1) {
+                                    ctx.lineTo(cx, cy);
+                                    continue;
+                                }
+                                const r = Math.min(16, len1 * 0.45, len2 * 0.45);
+                                ctx.lineTo(cx + (v1x / len1) * r, cy + (v1y / len1) * r);
+                                ctx.quadraticCurveTo(cx, cy, cx + (v2x / len2) * r, cy + (v2y / len2) * r);
+                            }
+                            const last = pts[pts.length - 1];
+                            ctx.lineTo(last[0], last[1]);
                         }
-                        const last = pts[pts.length - 1];
-                        ctx.lineTo(last[0], last[1]);
                         ctx.stroke();
-
-                        const prevLast = pts[pts.length - 2];
-                        drawArrowHead(last[0], last[1], prevLast[0], prevLast[1], col);
-                        if (rel.direction === 'bidirectional') {
-                            drawArrowHead(pts[0][0], pts[0][1], pts[1][0], pts[1][1], col);
-                        }
-
-                        if (rel.label) {
-                            const lx = edge.labelX + offsetX;
-                            const ly = edge.labelY + offsetY;
-                            ctx.font = `700 11px ${fontStack}`;
-                            const textW = ctx.measureText(rel.label).width;
-                            const boxW = Math.max(64, textW + 20);
-                            const boxH = 24;
-
-                            ctx.globalAlpha = 0.95;
-                            drawRoundedRect(lx - boxW / 2, ly - boxH / 2, boxW, boxH, 8);
-                            ctx.fillStyle = '#1e293b';
-                            ctx.fill();
-                            ctx.lineWidth = 1.5;
-                            ctx.strokeStyle = col;
-                            ctx.stroke();
-
-                            ctx.fillStyle = '#f8fafc';
-                            ctx.textAlign = 'center';
-                            ctx.textBaseline = 'middle';
-                            ctx.fillText(rel.label, lx, ly + 0.5);
-                        }
                         ctx.restore();
                     });
 
-                    // 4. 인물 카드 렌더링
+                    // 4. 중간 레이어: 인물 카드 렌더링
                     chars.forEach(c => {
                         const cx = c.x + offsetX;
                         const cy = c.y + offsetY;
@@ -3971,6 +4277,48 @@
                         ctx.fillStyle = isDark ? '#94a3b8' : '#64748b';
                         ctx.font = `500 11px ${fontStack}`;
                         ctx.fillText(fitText(c.subLabel || '역할 미지정', halfW * 2 - 24), cardLeft + 12, cardTop + 62);
+                    });
+
+                    // 5. 최상단 레이어: 화살촉 및 관계명 라벨 배지
+                    computedEdges.forEach(({ rel, edge }) => {
+                        const col = rel.color || '#6366f1';
+                        const pts = edge.points.map(([px, py]) => [px + offsetX, py + offsetY]);
+                        const last = pts[pts.length - 1];
+                        const prevLast = pts[pts.length - 2];
+
+                        ctx.save();
+                        drawArrowHead(last[0], last[1], prevLast[0], prevLast[1], col);
+                        if (rel.direction === 'bidirectional') {
+                            drawArrowHead(pts[0][0], pts[0][1], pts[1][0], pts[1][1], col);
+                        } else {
+                            ctx.beginPath();
+                            ctx.arc(pts[0][0], pts[0][1], 4.2, 0, Math.PI * 2);
+                            ctx.fillStyle = col;
+                            ctx.fill();
+                        }
+
+                        if (rel.label) {
+                            const lx = edge.labelX + offsetX;
+                            const ly = edge.labelY + offsetY;
+                            ctx.font = `700 11px ${fontStack}`;
+                            const textW = ctx.measureText(rel.label).width;
+                            const boxW = Math.max(64, textW + 20);
+                            const boxH = 24;
+
+                            ctx.globalAlpha = 0.96;
+                            drawRoundedRect(lx - boxW / 2, ly - boxH / 2, boxW, boxH, 8);
+                            ctx.fillStyle = '#1e293b';
+                            ctx.fill();
+                            ctx.lineWidth = 1.5;
+                            ctx.strokeStyle = col;
+                            ctx.stroke();
+
+                            ctx.fillStyle = '#f8fafc';
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'middle';
+                            ctx.fillText(rel.label, lx, ly + 0.5);
+                        }
+                        ctx.restore();
                     });
 
                     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
@@ -4068,6 +4416,10 @@
                         activeCard.style.top = `${activeCharObj.y}px`;
 
                         const edgesGroup = document.getElementById(`charmap-edges-${pane}`);
+                        const edgeLinesGroup = document.getElementById(`charmap-edge-lines-${pane}`);
+                        if (edgeLinesGroup) {
+                            edgeLinesGroup.innerHTML = this.renderRelationLinesHTML(node.data.characters || [], node.data.relations || [], pane, node.id);
+                        }
                         if (edgesGroup) {
                             edgesGroup.innerHTML = this.renderRelationEdgesHTML(node.data.characters || [], node.data.relations || [], pane, node.id);
                         }
@@ -5116,808 +5468,106 @@
 
             renderEmptyCenterPane() {
                 document.getElementById('center-pane-content').innerHTML = `
-                    <div class="h-full flex flex-col items-center justify-center p-6 text-center text-slate-400">
+                    <div class="relative h-full w-full flex flex-col items-center justify-center p-6 text-center text-slate-400">
                         <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-900 flex items-center justify-center mb-3">
                             <i class="ph-duotone ph-note-pencil text-3xl text-indigo-500"></i>
                         </div>
                         <p class="font-bold text-sm text-slate-600 dark:text-slate-300">좌측 탐색기에서 노트를 선택하거나 새로 만드세요</p>
                         <p class="text-xs mt-1 max-w-xs">일반 마크다운 노트, 타임라인, 인물 관계도, 세계관 지도를 자유롭게 열 수 있습니다.</p>
+                        ${this.isSplitOpen ? `
+                            <button onclick="WorkspaceUI.openQuickFilePicker('center')"
+                                    class="absolute bottom-4 right-4 z-10 px-3.5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-lg border border-indigo-400/50 flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap"
+                                    title="이 분할 영역에서 파일 열기">
+                                <i class="ph-bold ph-folder-open text-base"></i>
+                                <span>열기</span>
+                            </button>
+                        ` : ''}
                     </div>
                 `;
+                this.updateFloatingNewBtnVisibility();
+            },
+
+            updateFloatingNewBtnVisibility() {
+                const btn = document.getElementById('btn-floating-new-node');
+                if (!btn) return;
+                const hasOpenFile = !!(this.activeNodeIds.center || (this.isSplitOpen && this.activeNodeIds.right));
+                if (hasOpenFile) {
+                    btn.classList.add('hidden');
+                    btn.classList.remove('flex');
+                } else {
+                    btn.classList.remove('hidden');
+                    btn.classList.add('flex');
+                }
             },
 
             renderEmptyRightPane() {
                 const secName = this.getSecondaryShortName();
                 document.getElementById('right-pane-content').innerHTML = `
-                    <div class="h-full flex flex-col items-center justify-center p-6 text-center text-slate-400">
+                    <div class="relative h-full w-full flex flex-col items-center justify-center p-6 text-center text-slate-400">
                         <i class="ph-duotone ph-columns text-3xl mb-2 text-indigo-400"></i>
                         <p id="right-pane-empty-text" class="text-xs font-semibold">${secName} 분할 패널입니다.<br>탐색기에서 ${secName} 버튼을 누르거나 링크를 클릭하면 이곳에 함께 열립니다.</p>
+                        <button onclick="WorkspaceUI.openQuickFilePicker('right')"
+                                class="absolute bottom-4 right-4 z-10 px-3.5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-lg border border-indigo-400/50 flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap"
+                                title="이 분할 영역에서 파일 열기">
+                            <i class="ph-bold ph-folder-open text-base"></i>
+                            <span>열기</span>
+                        </button>
                     </div>
                 `;
+                this.updateFloatingNewBtnVisibility();
             },
 
-            updateInvertButtonsVisibility() {
-                const btnCenter = document.getElementById('btn-invert-center-pane');
-                const btnRight = document.getElementById('btn-invert-right-pane');
-                const shieldCenter = document.getElementById('center-pane-touch-shield');
-                const shieldRight = document.getElementById('right-pane-touch-shield');
-                if (!btnCenter || !btnRight) return;
-
-                if (!this.isSplitOpen) {
-                    btnCenter.classList.add('hidden');
-                    btnCenter.classList.remove('flex');
-                    btnRight.classList.add('hidden');
-                    btnRight.classList.remove('flex');
-                    if (shieldCenter) shieldCenter.classList.add('hidden');
-                    if (shieldRight) shieldRight.classList.add('hidden');
-                    return;
-                }
-
-                if (this.mobileSnappedState === 'top-minimized') {
-                    btnCenter.classList.remove('hidden');
-                    btnCenter.classList.add('flex');
-                    btnRight.classList.add('hidden');
-                    btnRight.classList.remove('flex');
-                    if (shieldCenter) shieldCenter.classList.remove('hidden');
-                    if (shieldRight) shieldRight.classList.add('hidden');
-                } else if (this.mobileSnappedState === 'bottom-minimized') {
-                    btnRight.classList.remove('hidden');
-                    btnRight.classList.add('flex');
-                    btnCenter.classList.add('hidden');
-                    btnCenter.classList.remove('flex');
-                    if (shieldRight) shieldRight.classList.remove('hidden');
-                    if (shieldCenter) shieldCenter.classList.add('hidden');
-                } else {
-                    btnCenter.classList.add('hidden');
-                    btnCenter.classList.remove('flex');
-                    btnRight.classList.add('hidden');
-                    btnRight.classList.remove('flex');
-                    if (shieldCenter) shieldCenter.classList.add('hidden');
-                    if (shieldRight) shieldRight.classList.add('hidden');
-                }
-            },
-
-            invertSplitRatio() {
-                if (!this.isSplitOpen) return;
-                const isMobile = window.innerWidth < 768;
-
-                if (isMobile) {
-                    this.mobileSplitRatio = 1 - this.mobileSplitRatio;
-                } else {
-                    this.desktopSplitRatio = 1 - this.desktopSplitRatio;
-                }
-
-                if (this.mobileSnappedState === 'top-minimized') {
-                    this.mobileSnappedState = 'bottom-minimized';
-                } else if (this.mobileSnappedState === 'bottom-minimized') {
-                    this.mobileSnappedState = 'top-minimized';
-                }
-
-                this.syncSplitLayout();
-            },
-
-            syncSplitLayout() {
-                const centerPane = document.getElementById('ws-center-pane');
-                const rightPane = document.getElementById('ws-right-pane');
-                const resizer = document.getElementById('mobile-split-resizer');
-                const mobileIndicator = document.getElementById('mobile-split-indicator');
-                const isMobile = window.innerWidth < 768;
-
-                if (this.isSplitOpen) {
-                    rightPane.classList.remove('hidden');
-                    rightPane.classList.add('flex');
-                    resizer.classList.remove('hidden');
-                    resizer.classList.add('flex');
-
-                    if (isMobile) {
-                        if (mobileIndicator) {
-                            mobileIndicator.classList.remove('hidden');
-                            mobileIndicator.classList.add('flex');
-                        }
-                        centerPane.style.flex = `${this.mobileSplitRatio} 1 0%`;
-                        rightPane.style.flex = `${1 - this.mobileSplitRatio} 1 0%`;
-                        rightPane.style.width = '';
-                    } else {
-                        if (mobileIndicator) {
-                            mobileIndicator.classList.add('hidden');
-                            mobileIndicator.classList.remove('flex');
-                        }
-                        centerPane.style.flex = `${this.desktopSplitRatio} 1 0%`;
-                        rightPane.style.flex = `${1 - this.desktopSplitRatio} 1 0%`;
-                        rightPane.style.width = '';
-                    }
-                } else {
-                    rightPane.classList.add('hidden');
-                    rightPane.classList.remove('flex');
-                    resizer.classList.add('hidden');
-                    resizer.classList.remove('flex');
-                    if (mobileIndicator) {
-                        mobileIndicator.classList.add('hidden');
-                        mobileIndicator.classList.remove('flex');
-                    }
-                    centerPane.style.flex = '';
-                    rightPane.style.flex = '';
-                    rightPane.style.width = '';
-                    this.mobileSnappedState = null;
-                }
-                this.updateInvertButtonsVisibility();
-            },
-
-            initMobileResizer() {
-                const resizer = document.getElementById('mobile-split-resizer');
-                const centerPane = document.getElementById('ws-center-pane');
-                const rightPane = document.getElementById('ws-right-pane');
-                if (!resizer || !centerPane || !rightPane) return;
-
-                let isDragging = false;
-
-                const onMove = (clientX, clientY) => {
-                    if (!isDragging) return;
-                    const isMobile = window.innerWidth < 768;
-                    const parentRect = centerPane.parentElement.getBoundingClientRect();
-
-                    if (isMobile) {
-                        const resizerH = resizer.offsetHeight || 20;
-                        const availableH = parentRect.height - resizerH;
-                        if (availableH <= 80) return;
-
-                        const headerSnapRatio = Math.min(0.22, Math.max(0.08, 48 / availableH));
-                        let ratio = (clientY - parentRect.top - resizerH / 2) / availableH;
-
-                        if (ratio <= headerSnapRatio) {
-                            ratio = headerSnapRatio;
-                            this.mobileSnappedState = 'top-minimized';
-                        } else if (ratio >= 1 - headerSnapRatio) {
-                            ratio = 1 - headerSnapRatio;
-                            this.mobileSnappedState = 'bottom-minimized';
-                        } else {
-                            this.mobileSnappedState = null;
-                        }
-
-                        this.mobileSplitRatio = ratio;
-                        centerPane.style.flex = `${ratio} 1 0%`;
-                        rightPane.style.flex = `${1 - ratio} 1 0%`;
-                    } else {
-                        const resizerW = resizer.offsetWidth || 14;
-                        const availableW = parentRect.width - resizerW;
-                        if (availableW <= 120) return;
-
-                        const edgeSnapRatio = Math.min(0.18, Math.max(0.06, 56 / availableW));
-                        let ratio = (clientX - parentRect.left - resizerW / 2) / availableW;
-
-                        if (ratio <= edgeSnapRatio) {
-                            ratio = edgeSnapRatio;
-                            this.mobileSnappedState = 'top-minimized';
-                        } else if (ratio >= 1 - edgeSnapRatio) {
-                            ratio = 1 - edgeSnapRatio;
-                            this.mobileSnappedState = 'bottom-minimized';
-                        } else {
-                            this.mobileSnappedState = null;
-                        }
-
-                        this.desktopSplitRatio = ratio;
-                        centerPane.style.flex = `${ratio} 1 0%`;
-                        rightPane.style.flex = `${1 - ratio} 1 0%`;
-                    }
-                    this.updateInvertButtonsVisibility();
-                };
-
-                const onEnd = () => {
-                    isDragging = false;
-                };
-
-                resizer.addEventListener('mousedown', (e) => {
-                    e.preventDefault();
-                    isDragging = true;
-                });
-                window.addEventListener('mousemove', (e) => {
-                    if (isDragging) onMove(e.clientX, e.clientY);
-                });
-                window.addEventListener('mouseup', onEnd);
-
-                resizer.addEventListener('touchstart', (e) => {
-                    if (e.touches.length === 1) {
-                        e.preventDefault();
-                        isDragging = true;
-                    }
-                }, { passive: false });
-                window.addEventListener('touchmove', (e) => {
-                    if (isDragging && e.touches.length === 1) {
-                        e.preventDefault();
-                        onMove(e.touches[0].clientX, e.touches[0].clientY);
-                    }
-                }, { passive: false });
-                window.addEventListener('touchend', onEnd);
-
-                window.addEventListener('resize', () => {
-                    this.updateOrientationLabels();
-                    if (!document.getElementById('view-workspace').classList.contains('hidden')) {
-                        this.syncSplitLayout();
-                    }
-                });
-            },
-
-            toggleSplitPane() {
-                this.isSplitOpen = !this.isSplitOpen;
-                if (this.isSplitOpen) {
-                    if (window.innerWidth < 768) {
-                        this.mobileSplitRatio = 0.5;
-                    } else {
-                        this.desktopSplitRatio = 0.58;
-                    }
-                    this.mobileSnappedState = null;
-                }
-                this.syncSplitLayout();
-                if (this.isSplitOpen && !this.activeNodeIds.right) {
-                    this.renderEmptyRightPane();
-                }
-                this.saveLastOpenedState();
-            },
-
-            closeRightPane() {
-                this.isSplitOpen = false;
-                this.activeNodeIds.right = null;
-                this.paneHistory.right = [];
-                this.syncSplitLayout();
-                this.saveLastOpenedState();
-            },
-
-            async swapPanes() {
-                if (!this.isSplitOpen) return;
-                const centerId = this.activeNodeIds.center;
-                const rightId = this.activeNodeIds.right;
-                if (!centerId && !rightId) return;
-
-                this.activeNodeIds.center = rightId;
-                this.activeNodeIds.right = centerId;
-
-                if (rightId) {
-                    await this.rerenderPane('center', rightId);
-                } else {
-                    this.renderEmptyCenterPane();
-                }
-
-                if (centerId) {
-                    await this.rerenderPane('right', centerId);
-                } else {
-                    this.renderEmptyRightPane();
-                }
-
-                await this.refreshSidebar();
-                await this.saveLastOpenedState();
-                UI.toast('상·하단 두 창의 위치가 전환되었습니다.');
-            },
-
-            async closePane(pane) {
-                if (pane === 'right') {
-                    this.closeRightPane();
-                    return;
-                }
-
-                this.paneHistory.center = [];
-                this.activeTagFilter = null;
-
-                if (this.isSplitOpen && this.activeNodeIds.right) {
-                    const promotedNodeId = this.activeNodeIds.right;
-                    this.isSplitOpen = false;
-                    this.activeNodeIds.right = null;
-                    this.paneHistory.right = [];
-                    this.activeNodeIds.center = promotedNodeId;
-                    this.syncSplitLayout();
-                    this.renderEmptyRightPane();
-                    await this.rerenderPane('center', promotedNodeId);
-                    await this.refreshSidebar();
-                    await this.saveLastOpenedState();
-                    return;
-                }
-
-                if (this.isSplitOpen) {
-                    this.isSplitOpen = false;
-                    this.syncSplitLayout();
-                    this.renderEmptyRightPane();
-                }
-
-                this.activeNodeIds.center = null;
-                this.renderEmptyCenterPane();
-                await this.refreshSidebar();
-                await this.saveLastOpenedState();
-            },
-
-            async goBackPane(pane) {
-                const hist = this.paneHistory[pane] || [];
-                while (hist.length > 0) {
-                    const prev = hist.pop();
-                    if (!prev) continue;
-                    if (prev.type === 'tag' && pane === 'center') {
-                        await this.filterByTag(prev.tag, false);
-                        return;
-                    }
-                    if (prev.type === 'node' && prev.nodeId) {
-                        const existingNode = await StoryWeaverDB.get('nodes', prev.nodeId);
-                        if (existingNode) {
-                            await this.openNodeInPane(existingNode.id, pane, false);
-                            return;
-                        }
-                    }
-                }
-
-                if (pane === 'center' && this.activeTagFilter) {
-                    this.activeTagFilter = null;
-                    if (this.activeNodeIds.center) {
-                        await this.rerenderPane('center', this.activeNodeIds.center);
-                    } else {
-                        this.renderEmptyCenterPane();
-                    }
-                    await this.refreshSidebar();
-                    return;
-                }
-
-                if (pane === 'right') {
-                    this.closeRightPane();
-                    return;
-                }
-
-                this.toggleMobileDrawer(true);
-            },
-
-            toggleMobileDrawer(forceState) {
-                const sidebar = document.getElementById('ws-left-sidebar');
-                const backdrop = document.getElementById('mobile-drawer-backdrop');
-                const isCurrentlyOpen = !sidebar.classList.contains('-translate-x-full');
-                const nextOpen = typeof forceState === 'boolean' ? forceState : !isCurrentlyOpen;
-
-                if (nextOpen) {
-                    sidebar.classList.remove('-translate-x-full');
-                    backdrop.classList.remove('hidden');
-                } else {
-                    sidebar.classList.add('-translate-x-full');
-                    backdrop.classList.add('hidden');
-                }
-            },
-
-            toggleProjectSwitcher() {
-                document.getElementById('ws-project-switcher').classList.toggle('hidden');
-            },
-
-            async refreshProjectSwitcher() {
-                const projects = await StoryWeaverDB.getAll('projects');
-                const listEl = document.getElementById('ws-project-switcher-list');
-                listEl.innerHTML = projects.map(p => `
-                    <button onclick="WorkspaceUI.toggleProjectSwitcher(); WorkspaceUI.loadProject(${JSON.stringify(p).replace(/"/g, '&quot;')});"
-                            class="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 ${p.id === App.currentProject?.id ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30' : ''}">
-                        <span class="truncate">${AssetManager.escapeHtml(p.title)}</span>
-                        ${p.id === App.currentProject?.id ? '<i class="ph-bold ph-check"></i>' : ''}
-                    </button>
-                `).join('');
-            },
-
-            switchSidebarTab(tab) {
-                this.currentTab = tab;
-                const titles = { tree: '파일 트리', tags: '태그 모아보기', images: '이미지 보관함' };
-                document.getElementById('sidebar-tab-title').textContent = titles[tab] || '탐색기';
-
-                ['tree', 'tags', 'images'].forEach(t => {
-                    const btn = document.getElementById(`tab-btn-${t}`);
-                    const content = document.getElementById(`sidebar-content-${t}`);
-                    if (t === tab) {
-                        btn.className = 'rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm transition';
-                        content.classList.remove('hidden');
-                    } else {
-                        btn.className = 'rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800/60 transition';
-                        content.classList.add('hidden');
-                    }
-                });
-
-                const fabBtn = document.getElementById('btn-sidebar-new');
-                if (fabBtn) {
-                    if (tab === 'images') {
-                        fabBtn.onclick = () => AssetManager.uploadPrompt();
-                        fabBtn.title = '이미지 업로드';
-                        fabBtn.innerHTML = '<i class="ph-bold ph-upload-simple text-base"></i>';
-                    } else {
-                        fabBtn.onclick = () => this.openNewNodeMenu();
-                        fabBtn.title = '새 항목 만들기';
-                        fabBtn.innerHTML = '<i class="ph-bold ph-plus text-base"></i>';
-                    }
-                }
-
-                this.refreshSidebar();
-            },
-
-            async refreshSidebar() {
+            async openQuickFilePicker(targetPane) {
                 if (!App.currentProject) return;
-                const nodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
+                const paneLabel = this.getPaneDisplayName(targetPane);
+                const allNodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
+                const otherPane = targetPane === 'center' ? 'right' : 'center';
+                const otherNodeId = this.activeNodeIds[otherPane];
+                const fileNodes = allNodes
+                    .filter(n => n.type !== 'folder')
+                    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
 
-                if (this.currentTab === 'tree') {
-                    this.renderTreeTab(nodes);
-                } else if (this.currentTab === 'tags') {
-                    this.renderTagsTab(nodes);
-                } else if (this.currentTab === 'images') {
-                    await this.renderImagesTab();
-                }
-            },
+                const typeMeta = {
+                    note: { icon: 'ph-file-text text-indigo-500', label: '일반 노트' },
+                    timeline: { icon: 'ph-clock-clockwise text-emerald-500', label: '타임라인' },
+                    character_map: { icon: 'ph-users-three text-pink-500', label: '인물 관계도' },
+                    world_map: { icon: 'ph-map-trifold text-sky-500', label: '세계관 지도' }
+                };
 
-            renderTreeTab(nodes) {
-                const container = document.getElementById('sidebar-content-tree');
-                const buildChildren = (parentId, depth = 0) => {
-                    const children = nodes.filter(n => (n.parentId || null) === parentId);
-                    children.sort((a, b) => {
-                        if (a.type === 'folder' && b.type !== 'folder') return -1;
-                        if (a.type !== 'folder' && b.type === 'folder') return 1;
-                        return (a.order || 0) - (b.order || 0);
-                    });
-
-                    return children.map(node => {
-                        const padLeft = depth * 14 + 8;
-                        const isFolder = node.type === 'folder';
-                        const isExpanded = node.isExpanded !== false;
-                        const isActiveCenter = this.activeNodeIds.center === node.id;
-                        const isActiveRight = this.activeNodeIds.right === node.id;
-                        const secLabel = this.getSecondaryShortName();
-
-                        const iconMap = {
-                            folder: `<i class="ph-duotone ${isExpanded ? 'ph-folder-open' : 'ph-folder'} text-amber-500 text-base"></i>`,
-                            note: `<i class="ph-duotone ph-file-text text-indigo-500 text-base"></i>`,
-                            timeline: `<i class="ph-duotone ph-clock-clockwise text-emerald-500 text-base"></i>`,
-                            character_map: `<i class="ph-duotone ph-users-three text-pink-500 text-base"></i>`,
-                            world_map: `<i class="ph-duotone ph-map-trifold text-sky-500 text-base"></i>`
-                        };
-
-                        return `
-                            <div>
-                                <div style="padding-left: ${padLeft}px;"
-                                     class="group flex items-center justify-between pr-1.5 py-1.5 rounded-xl text-xs transition cursor-pointer ${isActiveCenter ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold' : isActiveRight ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 font-semibold' : 'hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'}">
-                                    <div onclick="${isFolder ? `WorkspaceUI.toggleFolder('${node.id}')` : `WorkspaceUI.openNodeInPane('${node.id}', 'center')`}"
-                                         class="flex items-center gap-2 flex-1 min-w-0 py-0.5">
-                                        ${iconMap[node.type] || iconMap.note}
-                                        <span class="truncate">${AssetManager.escapeHtml(node.title)}</span>
-                                    </div>
-                                    <div class="flex items-center gap-0.5 shrink-0">
-                                        ${!isFolder ? `
-                                            <button onclick="event.stopPropagation(); WorkspaceUI.openNodeInPane('${node.id}', 'right');"
-                                                    class="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 whitespace-nowrap"
-                                                    title="${secLabel} 패널에서 열기">${secLabel}</button>
-                                        ` : ''}
-                                        <button onclick="event.stopPropagation(); WorkspaceUI.openNodeActions('${node.id}');"
-                                                class="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200" title="항목 관리">
-                                            <i class="ph-bold ph-dots-three-vertical text-xs"></i>
+                PickerModal.open(`${paneLabel}에서 파일 열기`, `
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs text-slate-500 dark:text-slate-400">열어볼 문서를 선택하세요.</span>
+                            <button onclick="PickerModal.close(); WorkspaceUI.setNewNodeTargetPane('${targetPane}'); WorkspaceUI.openNewNodeMenu();"
+                                    class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0">
+                                <i class="ph-bold ph-plus"></i> 새 항목 만들기
+                            </button>
+                        </div>
+                        ${fileNodes.length === 0 ? `
+                            <div class="py-8 text-center text-xs text-slate-400">
+                                프로젝트에 열 수 있는 문서가 없습니다.
+                            </div>
+                        ` : `
+                            <div class="space-y-1.5 max-h-[55vh] overflow-y-auto">
+                                ${fileNodes.map(n => {
+                                    const meta = typeMeta[n.type] || typeMeta.note;
+                                    const isOpenOther = n.id === otherNodeId;
+                                    return `
+                                        <button onclick="PickerModal.close(); WorkspaceUI.openNodeInPane('${n.id}', '${targetPane}');"
+                                                class="w-full p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 text-left transition">
+                                            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                                                <i class="ph-duotone ${meta.icon} text-lg shrink-0"></i>
+                                                <div class="min-w-0 flex-1">
+                                                    <div class="font-bold text-xs truncate">${AssetManager.escapeHtml(n.title)}</div>
+                                                    <div class="text-[11px] text-slate-400 truncate">${meta.label}${isOpenOther ? ' • 반대편 패널에 열림' : ''}</div>
+                                                </div>
+                                            </div>
+                                            <span class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 text-[11px] font-bold shrink-0 whitespace-nowrap">열기</span>
                                         </button>
-                                    </div>
-                                </div>
-                                ${isFolder && isExpanded ? `<div class="mt-0.5">${buildChildren(node.id, depth + 1)}</div>` : ''}
+                                    `;
+                                }).join('')}
                             </div>
-                        `;
-                    }).join('');
-                };
-
-                const html = buildChildren(null, 0);
-                container.innerHTML = html || `
-                    <div class="text-center py-10 px-3 text-slate-400">
-                        <i class="ph-duotone ph-folder-plus text-3xl mb-2"></i>
-                        <p class="text-xs font-medium">아직 항목이 없습니다.</p>
-                        <button onclick="WorkspaceUI.openNewNodeMenu()" class="mt-2.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">첫 노트 만들기</button>
-                    </div>
-                `;
-            },
-
-            renderTagsTab(nodes) {
-                const container = document.getElementById('sidebar-content-tags');
-                const tagMap = {};
-                nodes.forEach(n => {
-                    if (n.type === 'folder') return;
-                    (n.tags || []).forEach(t => {
-                        tagMap[t] = (tagMap[t] || 0) + 1;
-                    });
-                });
-
-                const tags = Object.entries(tagMap).sort((a, b) => b[1] - a[1]);
-                if (!tags.length) {
-                    container.innerHTML = `<div class="text-center py-10 text-xs text-slate-400">등록된 #태그가 없습니다.<br>노트 편집 상단에서 태그를 추가해 보세요.</div>`;
-                    return;
-                }
-
-                container.innerHTML = `
-                    <div class="flex flex-wrap gap-1.5 pb-2 border-b border-slate-100 dark:border-slate-800">
-                        ${tags.map(([tag, count]) => {
-                            const active = this.activeTagFilter === tag;
-                            return `
-                                <button onclick="WorkspaceUI.filterByTag('${AssetManager.escapeHtml(tag)}')"
-                                        class="px-2.5 py-1 rounded-xl text-xs font-bold flex items-center gap-1 transition ${active ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/50'}">
-                                    <span>#${AssetManager.escapeHtml(tag)}</span>
-                                    <span class="opacity-70 text-[10px]">${count}</span>
-                                </button>
-                            `;
-                        }).join('')}
-                    </div>
-                    <div id="tag-filtered-notes" class="space-y-1.5 pt-1">
-                        ${this.activeTagFilter ? this.renderFilteredTagNotesHTML(nodes, this.activeTagFilter) : `<p class="text-xs text-slate-400 text-center py-4">태그를 선택하면 관련 노트가 표시됩니다.</p>`}
-                    </div>
-                `;
-            },
-
-            renderFilteredTagNotesHTML(nodes, tag) {
-                const matched = nodes.filter(n => n.type !== 'folder' && (n.tags || []).includes(tag));
-                return matched.map(n => `
-                    <button onclick="WorkspaceUI.openNodeInPane('${n.id}', 'center')"
-                            class="w-full p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-2 text-left text-xs font-semibold transition">
-                        <i class="ph-duotone ph-file-text text-indigo-500 text-base shrink-0"></i>
-                        <span class="truncate">${AssetManager.escapeHtml(n.title)}</span>
-                    </button>
-                `).join('');
-            },
-
-            async filterByTag(tag, recordHistory = true) {
-                if (recordHistory && this.activeNodeIds.center) {
-                    this.paneHistory.center.push({ type: 'node', nodeId: this.activeNodeIds.center });
-                }
-                this.activeTagFilter = tag;
-                await this.refreshSidebar();
-                const nodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
-                const matched = nodes.filter(n => n.type !== 'folder' && (n.tags || []).includes(tag));
-
-                document.getElementById('center-pane-content').innerHTML = `
-                    <div class="p-4 sm:p-6 overflow-y-auto h-full">
-                        <div class="max-w-2xl mx-auto">
-                            <div class="flex items-center justify-between mb-4">
-                                <h2 class="text-base font-extrabold flex items-center gap-2">
-                                    <span class="px-2.5 py-1 rounded-xl bg-indigo-600 text-white text-sm">#${AssetManager.escapeHtml(tag)}</span>
-                                    <span>검색 결과 (${matched.length})</span>
-                                </h2>
-                            </div>
-                            <div class="space-y-2">
-                                ${matched.map(n => `
-                                    <div onclick="WorkspaceUI.openNodeInPane('${n.id}', 'center')"
-                                         class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-500 cursor-pointer flex items-center justify-between transition">
-                                        <div class="font-bold text-sm truncate">${AssetManager.escapeHtml(n.title)}</div>
-                                        <i class="ph-bold ph-arrow-right text-slate-400"></i>
-                                    </div>
-                                `).join('')}
-                            </div>
-                        </div>
-                    </div>
-                `;
-            },
-
-            async renderImagesTab() {
-                const container = document.getElementById('sidebar-content-images');
-                const assets = await StoryWeaverDB.getByIndex('assets', 'projectId', App.currentProject.id);
-
-                if (!assets.length) {
-                    container.innerHTML = `<div class="text-center py-10 text-xs text-slate-400">보관된 이미지가 없습니다.<br>우측 하단 업로드 버튼으로 이미지를 추가해 보세요.</div>`;
-                    return;
-                }
-
-                const itemsHtml = [];
-                for (const a of assets) {
-                    const url = await AssetManager.getAssetUrl(a.id);
-                    itemsHtml.push(`
-                        <div class="p-2 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 flex items-center gap-2.5">
-                            <img src="${url}" alt="${AssetManager.escapeHtml(a.fileName)}" class="w-11 h-11 rounded-lg object-cover bg-slate-200 shrink-0">
-                            <div class="flex-1 min-w-0">
-                                <div class="text-xs font-bold truncate">${AssetManager.escapeHtml(a.fileName)}</div>
-                                <div class="text-[10px] text-slate-400">${Math.round((a.size || 0) / 1024)} KB</div>
-                            </div>
-                            <div class="flex items-center gap-0.5 shrink-0">
-                                <button onclick="AssetManager.renameAsset('${a.id}')" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500" title="이름 변경"><i class="ph-bold ph-pencil-simple text-xs"></i></button>
-                                <button onclick="AssetManager.deleteAsset('${a.id}')" class="p-1.5 rounded-lg hover:bg-rose-100 text-slate-400 hover:text-rose-500" title="삭제"><i class="ph-bold ph-trash text-xs"></i></button>
-                            </div>
-                        </div>
-                    `);
-                }
-                container.innerHTML = itemsHtml.join('');
-            },
-
-            async toggleFolder(folderId) {
-                const folder = await StoryWeaverDB.get('nodes', folderId);
-                if (folder) {
-                    folder.isExpanded = !(folder.isExpanded !== false);
-                    await StoryWeaverDB.put('nodes', folder);
-                    await this.refreshSidebar();
-                }
-            },
-
-            async openNodeInPane(nodeId, pane, recordHistory = true) {
-                const node = await StoryWeaverDB.get('nodes', nodeId);
-                if (!node || node.type === 'folder') return;
-
-                const otherPane = pane === 'center' ? 'right' : 'center';
-                if (this.activeNodeIds[otherPane] === nodeId) {
-                    this.activeNodeIds[otherPane] = null;
-                    this.paneHistory[otherPane] = (this.paneHistory[otherPane] || []).filter(h => h.nodeId !== nodeId);
-                    if (otherPane === 'center') {
-                        this.renderEmptyCenterPane();
-                    } else {
-                        this.renderEmptyRightPane();
-                    }
-                }
-
-                if (recordHistory) {
-                    if (pane === 'center' && this.activeTagFilter) {
-                        this.paneHistory.center.push({ type: 'tag', tag: this.activeTagFilter });
-                    } else if (this.activeNodeIds[pane] && this.activeNodeIds[pane] !== nodeId) {
-                        this.paneHistory[pane].push({ type: 'node', nodeId: this.activeNodeIds[pane] });
-                    }
-                }
-
-                if (pane === 'center') {
-                    this.activeTagFilter = null;
-                }
-
-                if (pane === 'right' && !this.isSplitOpen) {
-                    this.isSplitOpen = true;
-                    if (window.innerWidth < 768) {
-                        this.mobileSplitRatio = 0.5;
-                        this.mobileSnappedState = null;
-                    }
-                    this.syncSplitLayout();
-                }
-
-                this.activeNodeIds[pane] = nodeId;
-                await this.rerenderPane(pane, nodeId);
-                await this.refreshSidebar();
-                await this.saveLastOpenedState();
-
-                if (window.innerWidth < 768) {
-                    this.toggleMobileDrawer(false);
-                }
-            },
-
-            async rerenderPane(pane, nodeId) {
-                const node = await StoryWeaverDB.get('nodes', nodeId);
-                if (!node) return;
-
-                if (node.type === 'note') {
-                    NoteEditor.render(node, pane);
-                } else if (node.type === 'timeline') {
-                    TimelineEditor.render(node, pane);
-                } else if (node.type === 'character_map') {
-                    CharacterMapEditor.render(node, pane);
-                } else if (node.type === 'world_map') {
-                    await WorldMapEditor.render(node, pane);
-                }
-            },
-
-            setNewNodeTargetPane(pane) {
-                this.newNodeTargetPane = pane === 'right' ? 'right' : 'center';
-                const btnCenter = document.getElementById('new-node-pane-center');
-                const btnRight = document.getElementById('new-node-pane-right');
-                if (!btnCenter || !btnRight) return;
-
-                const activeCls = 'py-1.5 px-2 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs transition whitespace-nowrap';
-                const inactiveCls = 'py-1.5 px-2 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition whitespace-nowrap';
-
-                btnCenter.className = this.newNodeTargetPane === 'center' ? activeCls : inactiveCls;
-                btnRight.className = this.newNodeTargetPane === 'right' ? activeCls : inactiveCls;
-            },
-
-            async openNewNodeMenu(defaultParentId = '') {
-                if (!App.currentProject) return;
-                this.updateOrientationLabels();
-                this.setNewNodeTargetPane(this.newNodeTargetPane || 'center');
-
-                const nodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
-                const folders = nodes.filter(n => n.type === 'folder');
-                const select = document.getElementById('new-node-parent');
-                select.innerHTML = `<option value="">최상위 루트</option>` + folders.map(f =>
-                    `<option value="${f.id}" ${f.id === defaultParentId ? 'selected' : ''}>📁 ${AssetManager.escapeHtml(f.title)}</option>`
-                ).join('');
-
-                const tplWrap = document.getElementById('new-node-template-wrap');
-                const tplSelect = document.getElementById('new-node-template');
-                const tplFolderId = App.currentProject.templateFolderId;
-                const templates = tplFolderId
-                    ? nodes.filter(n => n.parentId === tplFolderId && n.type === 'note')
-                    : [];
-
-                if (tplWrap && tplSelect) {
-                    if (templates.length > 0) {
-                        tplWrap.classList.remove('hidden');
-                        tplSelect.innerHTML = `<option value="">빈 일반 노트로 시작</option>` + templates.map(t =>
-                            `<option value="${t.id}">📄 ${AssetManager.escapeHtml(t.title)}</option>`
-                        ).join('');
-                    } else {
-                        tplWrap.classList.add('hidden');
-                        tplSelect.innerHTML = `<option value="">빈 일반 노트로 시작</option>`;
-                    }
-                }
-
-                document.getElementById('new-node-title').value = '';
-                document.getElementById('modal-new-node').classList.remove('hidden');
-                setTimeout(() => document.getElementById('new-node-title').focus(), 50);
-            },
-
-            closeNewNodeMenu() {
-                document.getElementById('modal-new-node').classList.add('hidden');
-            },
-
-            async createNode(type) {
-                if (!App.currentProject) return;
-                const parentId = document.getElementById('new-node-parent').value || null;
-                const rawTitle = document.getElementById('new-node-title').value.trim();
-                const selectedTemplateId = (type === 'note') ? (document.getElementById('new-node-template')?.value || '') : '';
-
-                let templateNode = null;
-                if (selectedTemplateId) {
-                    templateNode = await StoryWeaverDB.get('nodes', selectedTemplateId);
-                }
-
-                const defaultNames = {
-                    folder: '새 폴더',
-                    note: templateNode ? templateNode.title : '새 설정 노트',
-                    timeline: '새 타임라인',
-                    character_map: '새 인물 관계도',
-                    world_map: '새 세계관 지도'
-                };
-                const title = rawTitle || defaultNames[type] || '새 항목';
-
-                const initialDataByType = {
-                    folder: {},
-                    note: {
-                        content: templateNode?.data?.content || '',
-                        properties: Array.isArray(templateNode?.data?.properties)
-                            ? templateNode.data.properties.map(p => ({ ...p, id: 'prop_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5) }))
-                            : []
-                    },
-                    timeline: { events: [], groups: [] },
-                    character_map: { viewport: { x: 180, y: 180, scale: 1 }, characters: [], relations: [] },
-                    world_map: { viewport: { x: 100, y: 100, scale: 1 }, backgroundAssetId: null, strokes: [], pins: [] }
-                };
-
-                const newNode = {
-                    id: 'node_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
-                    projectId: App.currentProject.id,
-                    parentId,
-                    type,
-                    title,
-                    tags: (type === 'note' && Array.isArray(templateNode?.tags)) ? [...templateNode.tags] : [],
-                    isExpanded: true,
-                    order: Date.now(),
-                    data: initialDataByType[type] || {},
-                    createdAt: Date.now(),
-                    updatedAt: Date.now()
-                };
-
-                await StoryWeaverDB.put('nodes', newNode);
-                this.closeNewNodeMenu();
-                await this.refreshSidebar();
-
-                if (type !== 'folder') {
-                    const targetPane = this.newNodeTargetPane === 'right' ? 'right' : 'center';
-                    await this.openNodeInPane(newNode.id, targetPane);
-                }
-                UI.toast(`'${title}' 항목이 생성되었습니다.`, 'success');
-            },
-
-            async openNodeActions(nodeId) {
-                const node = await StoryWeaverDB.get('nodes', nodeId);
-                if (!node) return;
-
-                PickerModal.open(`'${node.title}' 관리`, `
-                    <div class="space-y-2">
-                        ${node.type === 'folder' ? `
-                            <button onclick="PickerModal.close(); WorkspaceUI.openNewNodeMenu('${node.id}');"
-                                    class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex items-center gap-2.5 text-xs font-semibold">
-                                <i class="ph-bold ph-folder-plus text-amber-500 text-base"></i> 이 폴더 안에 새 항목 추가
-                            </button>
-                        ` : ''}
-                        <button onclick="PickerModal.close(); WorkspaceUI.moveNodeModal('${node.id}');"
-                                class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-2.5 text-xs font-semibold">
-                            <i class="ph-bold ph-folder-simple-dashed text-indigo-500 text-base"></i> 폴더 이동
-                        </button>
-                        <button onclick="PickerModal.close(); WorkspaceUI.renameNodeModal('${node.id}');"
-                                class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 text-xs font-semibold">
-                            <i class="ph-bold ph-pencil-simple text-slate-500 text-base"></i> 이름 변경
-                        </button>
-                        ${node.type !== 'folder' ? `
-                            <button onclick="PickerModal.close(); WorkspaceUI.duplicateNode('${node.id}');"
-                                    class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 text-xs font-semibold">
-                                <i class="ph-bold ph-copy text-slate-500 text-base"></i> 복제하기
-                            </button>
-                        ` : ''}
-                        <button onclick="PickerModal.close(); WorkspaceUI.deleteNode('${node.id}');"
-                                class="w-full p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 flex items-center gap-2.5 text-xs font-semibold">
-                            <i class="ph-bold ph-trash text-base"></i> 삭제하기
-                        </button>
+                        `}
                     </div>
                 `);
             },
@@ -5942,28 +5592,788 @@
                     }
                 }
 
-                const targetFolders = allNodes
-                    .filter(n => n.type === 'folder' && !excludedIds.has(n.id))
-                    .sort((a, b) => (a.order || 0) - (b.order || 0));
-
-                const currentParentId = node.parentId || '';
-
-                PickerModal.open(`'${node.title}' 폴더 이동`, `
+                const folders = allNodes.filter(n => n.type === 'folder' && !excludedIds.has(n.id));
+                PickerModal.open('이동할 폴더 선택', `
                     <div class="space-y-1.5">
-                        <button onclick="WorkspaceUI.confirmMoveNode('${nodeId}', '')"
-                                class="w-full p-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition ${currentParentId === '' ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-bold' : 'bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700'}">
-                            <span class="flex items-center gap-2 truncate"><i class="ph-bold ph-house text-indigo-500"></i> 최상위 루트</span>
-                            ${currentParentId === '' ? '<i class="ph-bold ph-check shrink-0"></i>' : ''}
+                        <button onclick="WorkspaceUI.confirmMoveNode('${nodeId}', null)"
+                                class="w-full p-2.5 rounded-xl text-left text-xs font-semibold flex items-center gap-2 ${!node.parentId ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                            <i class="ph-bold ph-house"></i> 최상위 루트
                         </button>
-                        ${targetFolders.map(f => `
+                        ${folders.map(f => `
                             <button onclick="WorkspaceUI.confirmMoveNode('${nodeId}', '${f.id}')"
-                                    class="w-full p-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between gap-2 transition ${currentParentId === f.id ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-bold' : 'bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700'}">
-                                <span class="flex items-center gap-2 truncate"><i class="ph-duotone ph-folder text-amber-500 text-base"></i> ${AssetManager.escapeHtml(f.title)}</span>
-                                ${currentParentId === f.id ? '<i class="ph-bold ph-check shrink-0"></i>' : ''}
+                                    class="w-full p-2.5 rounded-xl text-left text-xs font-semibold flex items-center gap-2 ${node.parentId === f.id ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                                <i class="ph-duotone ph-folder text-amber-500"></i> ${AssetManager.escapeHtml(f.title)}
                             </button>
                         `).join('')}
                     </div>
                 `);
+            },
+
+            syncSplitLayout() {
+                const centerPane = document.getElementById('ws-center-pane');
+                const rightPane = document.getElementById('ws-right-pane');
+                const resizer = document.getElementById('mobile-split-resizer');
+                const mobileIndicator = document.getElementById('mobile-split-indicator');
+                const invertCenterBtn = document.getElementById('btn-invert-center-pane');
+                const invertRightBtn = document.getElementById('btn-invert-right-pane');
+                const centerShield = document.getElementById('center-pane-touch-shield');
+                const rightShield = document.getElementById('right-pane-touch-shield');
+
+                const showShield = (el, visible) => {
+                    if (!el) return;
+                    el.classList.toggle('hidden', !visible);
+                };
+
+                const showInvertBtn = (el, visible) => {
+                    if (!el) return;
+                    el.classList.toggle('hidden', !visible);
+                    el.classList.toggle('flex', visible);
+                };
+
+                if (!this.isSplitOpen) {
+                    rightPane.classList.add('hidden');
+                    rightPane.classList.remove('flex');
+                    resizer.classList.add('hidden');
+                    resizer.classList.remove('flex');
+                    if (mobileIndicator) {
+                        mobileIndicator.classList.add('hidden');
+                        mobileIndicator.classList.remove('flex');
+                    }
+                    centerPane.style.flex = '1 1 0%';
+                    centerPane.style.height = '';
+                    centerPane.style.width = '';
+                    rightPane.style.flex = '';
+                    rightPane.style.height = '';
+                    rightPane.style.width = '';
+                    this.mobileSnappedState = null;
+                    showInvertBtn(invertCenterBtn, false);
+                    showInvertBtn(invertRightBtn, false);
+                    showShield(centerShield, false);
+                    showShield(rightShield, false);
+                    return;
+                }
+
+                rightPane.classList.remove('hidden');
+                rightPane.classList.add('flex');
+                resizer.classList.remove('hidden');
+                resizer.classList.add('flex');
+
+                if (window.innerWidth < 768) {
+                    if (mobileIndicator) {
+                        mobileIndicator.classList.remove('hidden');
+                        mobileIndicator.classList.add('flex');
+                    }
+                    const topPct = Math.round(this.mobileSplitRatio * 1000) / 10;
+                    centerPane.style.flex = 'none';
+                    centerPane.style.width = '';
+                    centerPane.style.height = `calc(${topPct}% - 5px)`;
+                    rightPane.style.flex = '1 1 0%';
+                    rightPane.style.width = '';
+                    rightPane.style.height = '';
+
+                    showInvertBtn(invertCenterBtn, this.mobileSnappedState === 'top-minimized');
+                    showInvertBtn(invertRightBtn, this.mobileSnappedState === 'bottom-minimized');
+                    showShield(centerShield, this.mobileSnappedState === 'top-minimized');
+                    showShield(rightShield, this.mobileSnappedState === 'bottom-minimized');
+                } else {
+                    if (mobileIndicator) {
+                        mobileIndicator.classList.add('hidden');
+                        mobileIndicator.classList.remove('flex');
+                    }
+                    const leftPct = Math.round(this.desktopSplitRatio * 1000) / 10;
+                    centerPane.style.flex = 'none';
+                    centerPane.style.height = '';
+                    centerPane.style.width = `calc(${leftPct}% - 4px)`;
+                    rightPane.style.flex = '1 1 0%';
+                    rightPane.style.height = '';
+                    rightPane.style.width = '';
+
+                    showInvertBtn(invertCenterBtn, this.mobileSnappedState === 'top-minimized');
+                    showInvertBtn(invertRightBtn, this.mobileSnappedState === 'bottom-minimized');
+                    showShield(centerShield, this.mobileSnappedState === 'top-minimized');
+                    showShield(rightShield, this.mobileSnappedState === 'bottom-minimized');
+                }
+            },
+
+            getMinimizedRatio() {
+                const centerPane = document.getElementById('ws-center-pane');
+                const parentRect = centerPane?.parentElement?.getBoundingClientRect();
+                if (window.innerWidth < 768) {
+                    const totalH = parentRect?.height || window.innerHeight || 800;
+                    // 비율 반전 버튼 높이(약 24px) + 상하 여백(12px) 기준 비율 + 0.4%
+                    const btnThickPct = (36 / totalH) + 0.004;
+                    return Math.min(0.14, Math.max(0.035, Math.round(btnThickPct * 1000) / 1000));
+                } else {
+                    const totalW = parentRect?.width || window.innerWidth || 1200;
+                    // 비율 반전 버튼 너비(약 24px) + 좌우 여백(12px) 기준 비율 + 0.4%
+                    const btnThickPct = (36 / totalW) + 0.004;
+                    return Math.min(0.12, Math.max(0.025, Math.round(btnThickPct * 1000) / 1000));
+                }
+            },
+
+            invertSplitRatio() {
+                if (!this.isSplitOpen) return;
+                const minR = this.getMinimizedRatio();
+                if (this.mobileSnappedState === 'top-minimized') {
+                    this.mobileSnappedState = 'bottom-minimized';
+                    if (window.innerWidth < 768) {
+                        this.mobileSplitRatio = Math.round((1 - minR) * 1000) / 1000;
+                    } else {
+                        this.desktopSplitRatio = Math.round((1 - minR) * 1000) / 1000;
+                    }
+                } else if (this.mobileSnappedState === 'bottom-minimized') {
+                    this.mobileSnappedState = 'top-minimized';
+                    if (window.innerWidth < 768) {
+                        this.mobileSplitRatio = minR;
+                    } else {
+                        this.desktopSplitRatio = minR;
+                    }
+                }
+                this.syncSplitLayout();
+            },
+
+            initMobileResizer() {
+                const resizer = document.getElementById('mobile-split-resizer');
+                const swapHandle = document.getElementById('mobile-split-swap-handle');
+                const centerPane = document.getElementById('ws-center-pane');
+                if (!resizer || !centerPane) return;
+
+                let dragging = false;
+                let hasMoved = false;
+                let startedOnHandle = false;
+                let startX = 0;
+                let startY = 0;
+
+                const onMove = (clientX, clientY) => {
+                    if (!dragging) return;
+                    if (Math.hypot(clientX - startX, clientY - startY) > 6) {
+                        hasMoved = true;
+                    }
+                    if (!hasMoved) return;
+                    const parentRect = centerPane.parentElement.getBoundingClientRect();
+                    const minR = this.getMinimizedRatio();
+                    const maxR = Math.round((1 - minR) * 1000) / 1000;
+                    if (window.innerWidth < 768) {
+                        if (parentRect.height <= 0) return;
+                        const rawRatio = (clientY - parentRect.top) / parentRect.height;
+                        if (rawRatio < 0.15) {
+                            this.mobileSplitRatio = minR;
+                            this.mobileSnappedState = 'top-minimized';
+                        } else if (rawRatio > 0.85) {
+                            this.mobileSplitRatio = maxR;
+                            this.mobileSnappedState = 'bottom-minimized';
+                        } else {
+                            this.mobileSplitRatio = Math.min(0.85, Math.max(0.15, rawRatio));
+                            this.mobileSnappedState = null;
+                        }
+                    } else {
+                        if (parentRect.width <= 0) return;
+                        const rawRatio = (clientX - parentRect.left) / parentRect.width;
+                        if (rawRatio < 0.15) {
+                            this.desktopSplitRatio = minR;
+                            this.mobileSnappedState = 'top-minimized';
+                        } else if (rawRatio > 0.85) {
+                            this.desktopSplitRatio = maxR;
+                            this.mobileSnappedState = 'bottom-minimized';
+                        } else {
+                            this.desktopSplitRatio = Math.min(0.85, Math.max(0.15, rawRatio));
+                            this.mobileSnappedState = null;
+                        }
+                    }
+                    this.syncSplitLayout();
+                };
+
+                const onEnd = () => {
+                    if (!dragging) return;
+                    const shouldSwap = !hasMoved && startedOnHandle;
+                    dragging = false;
+                    hasMoved = false;
+                    startedOnHandle = false;
+                    if (shouldSwap) {
+                        this.swapPanes();
+                    }
+                };
+
+                resizer.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    dragging = true;
+                    hasMoved = false;
+                    startedOnHandle = !!(swapHandle && swapHandle.contains(e.target));
+                    startX = e.clientX;
+                    startY = e.clientY;
+                });
+                window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+                window.addEventListener('mouseup', onEnd);
+
+                resizer.addEventListener('touchstart', (e) => {
+                    if (e.touches.length === 1) {
+                        e.preventDefault();
+                        dragging = true;
+                        hasMoved = false;
+                        startedOnHandle = !!(swapHandle && swapHandle.contains(e.target));
+                        startX = e.touches[0].clientX;
+                        startY = e.touches[0].clientY;
+                    }
+                }, { passive: false });
+                window.addEventListener('touchmove', (e) => {
+                    if (dragging && e.touches.length === 1) {
+                        onMove(e.touches[0].clientX, e.touches[0].clientY);
+                    }
+                }, { passive: true });
+                window.addEventListener('touchend', onEnd);
+
+                window.addEventListener('resize', () => {
+                    this.updateOrientationLabels();
+                    this.syncSplitLayout();
+                });
+            },
+
+            toggleSplitPane() {
+                this.isSplitOpen = !this.isSplitOpen;
+                if (this.isSplitOpen) {
+                    if (window.innerWidth < 768) {
+                        this.mobileSplitRatio = 0.5;
+                    } else {
+                        this.desktopSplitRatio = 0.58;
+                    }
+                    this.mobileSnappedState = null;
+                }
+                this.syncSplitLayout();
+                if (!this.activeNodeIds.center) {
+                    this.renderEmptyCenterPane();
+                }
+                if (this.isSplitOpen && !this.activeNodeIds.right) {
+                    this.renderEmptyRightPane();
+                }
+                this.saveLastOpenedState();
+            },
+
+            closeRightPane() {
+                this.isSplitOpen = false;
+                this.activeNodeIds.right = null;
+                this.paneHistory.right = [];
+                this.syncSplitLayout();
+                if (!this.activeNodeIds.center) {
+                    this.renderEmptyCenterPane();
+                }
+                this.saveLastOpenedState();
+            },
+
+            closePane(pane) {
+                if (pane === 'right') {
+                    this.closeRightPane();
+                    return;
+                }
+                this.activeNodeIds.center = null;
+                this.paneHistory.center = [];
+                this.renderEmptyCenterPane();
+                this.refreshSidebar();
+                this.saveLastOpenedState();
+            },
+
+            async swapPanes() {
+                if (!this.isSplitOpen) return;
+                const centerId = this.activeNodeIds.center;
+                const rightId = this.activeNodeIds.right;
+                this.activeNodeIds.center = rightId;
+                this.activeNodeIds.right = centerId;
+
+                const tempHist = this.paneHistory.center;
+                this.paneHistory.center = this.paneHistory.right;
+                this.paneHistory.right = tempHist;
+
+                if (rightId) {
+                    await this.rerenderPane('center', rightId);
+                } else {
+                    this.renderEmptyCenterPane();
+                }
+
+                if (centerId) {
+                    await this.rerenderPane('right', centerId);
+                } else {
+                    this.renderEmptyRightPane();
+                }
+
+                await this.refreshSidebar();
+                await this.saveLastOpenedState();
+                UI.toast('상·하단 패널 위치가 전환되었습니다.');
+            },
+
+            toggleMobileDrawer(forceState = null) {
+                const sidebar = document.getElementById('ws-left-sidebar');
+                const backdrop = document.getElementById('mobile-drawer-backdrop');
+                if (!sidebar || !backdrop) return;
+                const isOpen = !sidebar.classList.contains('-translate-x-full');
+                const nextState = forceState !== null ? forceState : !isOpen;
+                if (nextState) {
+                    sidebar.classList.remove('-translate-x-full');
+                    backdrop.classList.remove('hidden');
+                } else {
+                    sidebar.classList.add('-translate-x-full');
+                    backdrop.classList.add('hidden');
+                }
+            },
+
+            async toggleProjectSwitcher() {
+                const el = document.getElementById('ws-project-switcher');
+                if (!el) return;
+                el.classList.toggle('hidden');
+                if (!el.classList.contains('hidden')) {
+                    await this.refreshProjectSwitcher();
+                }
+            },
+
+            async refreshProjectSwitcher() {
+                const listEl = document.getElementById('ws-project-switcher-list');
+                if (!listEl) return;
+                const projects = await StoryWeaverDB.getAll('projects');
+                projects.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+                listEl.innerHTML = projects.map(p => {
+                    const isCurrent = App.currentProject && App.currentProject.id === p.id;
+                    return `
+                        <button onclick="WorkspaceUI.toggleProjectSwitcher(); App.openProject('${p.id}');"
+                                class="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between gap-2 transition ${isCurrent ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 font-bold' : 'hover:bg-slate-100 dark:hover:bg-slate-800'}">
+                            <span class="truncate">${AssetManager.escapeHtml(p.title)}</span>
+                            ${isCurrent ? '<i class="ph-bold ph-check text-indigo-500 shrink-0"></i>' : ''}
+                        </button>
+                    `;
+                }).join('');
+            },
+
+            switchSidebarTab(tab) {
+                this.currentTab = tab;
+                const tabs = ['tree', 'tags', 'images'];
+                const titles = { tree: '파일 트리', tags: '태그 목록', images: '이미지 보관함' };
+                const titleEl = document.getElementById('sidebar-tab-title');
+                if (titleEl) titleEl.textContent = titles[tab] || '탐색기';
+
+                const newBtn = document.getElementById('btn-sidebar-new');
+                if (newBtn) {
+                    if (tab === 'images') {
+                        newBtn.onclick = () => AssetManager.uploadPrompt();
+                        newBtn.title = '이미지 업로드';
+                    } else {
+                        newBtn.onclick = () => WorkspaceUI.openNewNodeMenu();
+                        newBtn.title = '새 항목 만들기';
+                    }
+                }
+
+                tabs.forEach(t => {
+                    const contentEl = document.getElementById(`sidebar-content-${t}`);
+                    const btnEl = document.getElementById(`tab-btn-${t}`);
+                    if (contentEl) contentEl.classList.toggle('hidden', t !== tab);
+                    if (btnEl) {
+                        if (t === tab) {
+                            btnEl.className = 'rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm transition';
+                        } else {
+                            btnEl.className = 'rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800/60 transition';
+                        }
+                    }
+                });
+
+                this.refreshSidebar();
+            },
+
+            async refreshSidebar() {
+                if (!App.currentProject) return;
+                if (this.currentTab === 'tree') {
+                    await this.renderTreeSidebar();
+                } else if (this.currentTab === 'tags') {
+                    await this.renderTagsSidebar();
+                } else if (this.currentTab === 'images') {
+                    await this.renderImagesSidebar();
+                }
+            },
+
+            async renderTreeSidebar() {
+                const container = document.getElementById('sidebar-content-tree');
+                if (!container) return;
+                const allNodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
+                const secLabel = this.getSecondaryShortName();
+
+                const typeIcons = {
+                    folder: 'ph-folder text-amber-500',
+                    note: 'ph-file-text text-indigo-500',
+                    timeline: 'ph-clock-clockwise text-emerald-500',
+                    character_map: 'ph-users-three text-pink-500',
+                    world_map: 'ph-map-trifold text-sky-500'
+                };
+
+                const renderBranch = (parentId, depth = 0) => {
+                    const children = allNodes
+                        .filter(n => (n.parentId || null) === parentId)
+                        .sort((a, b) => {
+                            if (a.type === 'folder' && b.type !== 'folder') return -1;
+                            if (a.type !== 'folder' && b.type === 'folder') return 1;
+                            return (a.order || 0) - (b.order || 0);
+                        });
+
+                    return children.map(item => {
+                        const padLeft = 8 + depth * 14;
+                        if (item.type === 'folder') {
+                            const isOpen = item.isExpanded !== false;
+                            return `
+                                <div>
+                                    <div onclick="WorkspaceUI.toggleFolder('${item.id}')"
+                                         style="padding-left: ${padLeft}px;"
+                                         class="group pr-1.5 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center justify-between gap-1 cursor-pointer transition">
+                                        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                                            <i class="ph-bold ph-caret-down text-[11px] text-slate-400 transition-transform ${isOpen ? 'rotate-0' : '-rotate-90'} shrink-0"></i>
+                                            <i class="ph-duotone ${isOpen ? 'ph-folder-open' : 'ph-folder'} text-amber-500 text-base shrink-0"></i>
+                                            <span class="text-xs font-bold truncate text-slate-700 dark:text-slate-200">${AssetManager.escapeHtml(item.title)}</span>
+                                        </div>
+                                        <button onclick="event.stopPropagation(); WorkspaceUI.openNodeContextMenu('${item.id}');"
+                                                class="w-6 h-6 rounded-lg opacity-70 group-hover:opacity-100 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-400 shrink-0">
+                                            <i class="ph-bold ph-dots-three text-sm"></i>
+                                        </button>
+                                    </div>
+                                    <div class="${isOpen ? 'block' : 'hidden'}">
+                                        ${renderBranch(item.id, depth + 1)}
+                                    </div>
+                                </div>
+                            `;
+                        }
+
+                        const isCenter = this.activeNodeIds.center === item.id;
+                        const isRight = this.isSplitOpen && this.activeNodeIds.right === item.id;
+                        const iconCls = typeIcons[item.type] || typeIcons.note;
+
+                        return `
+                            <div onclick="WorkspaceUI.openNodeInPane('${item.id}', 'center'); if(window.innerWidth < 768) WorkspaceUI.toggleMobileDrawer(false);"
+                                 style="padding-left: ${padLeft}px;"
+                                 class="group pr-1.5 py-1.5 rounded-xl flex items-center justify-between gap-1 cursor-pointer transition ${isCenter ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-200 font-bold' : isRight ? 'bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-200 font-semibold' : 'hover:bg-slate-100 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-300'}">
+                                <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                                    <i class="ph-duotone ${iconCls} text-base shrink-0"></i>
+                                    <span class="text-xs truncate">${AssetManager.escapeHtml(item.title)}</span>
+                                </div>
+                                <div class="flex items-center gap-0.5 shrink-0">
+                                    <button onclick="event.stopPropagation(); WorkspaceUI.openNodeInPane('${item.id}', 'right'); if(window.innerWidth < 768) WorkspaceUI.toggleMobileDrawer(false);"
+                                            class="px-1.5 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-[10px] font-bold text-slate-500 dark:text-slate-400 transition whitespace-nowrap"
+                                            title="${secLabel} 분할 화면에서 열기">
+                                        ${secLabel}
+                                    </button>
+                                    <button onclick="event.stopPropagation(); WorkspaceUI.openNodeContextMenu('${item.id}');"
+                                            class="w-6 h-6 rounded-lg opacity-70 group-hover:opacity-100 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-400">
+                                        <i class="ph-bold ph-dots-three text-sm"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                };
+
+                const treeHtml = renderBranch(null, 0);
+                container.innerHTML = treeHtml || `
+                    <div class="py-10 px-3 text-center text-xs text-slate-400">
+                        <p class="mb-2">아직 생성된 폴더나 노트가 없습니다.</p>
+                        <button onclick="WorkspaceUI.openNewNodeMenu()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white font-bold text-xs">+ 첫 항목 만들기</button>
+                    </div>
+                `;
+            },
+
+            async renderTagsSidebar() {
+                const container = document.getElementById('sidebar-content-tags');
+                if (!container) return;
+                const allNodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
+                const tagMap = new Map();
+
+                allNodes.forEach(n => {
+                    if (n.type === 'folder') return;
+                    (n.tags || []).forEach(t => {
+                        if (!tagMap.has(t)) tagMap.set(t, []);
+                        tagMap.get(t).push(n);
+                    });
+                });
+
+                if (tagMap.size === 0) {
+                    container.innerHTML = `<div class="py-10 px-3 text-center text-xs text-slate-400">등록된 태그가 없습니다.<br>노트 상단에서 #태그를 추가해 보세요.</div>`;
+                    return;
+                }
+
+                const sortedTags = Array.from(tagMap.entries()).sort((a, b) => b[1].length - a[1].length);
+                container.innerHTML = sortedTags.map(([tag, items]) => `
+                    <div class="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 p-2.5 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">#${AssetManager.escapeHtml(tag)}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-500">${items.length}</span>
+                        </div>
+                        <div class="space-y-1">
+                            ${items.map(n => `
+                                <button onclick="WorkspaceUI.openNodeInPane('${n.id}', 'center'); if(window.innerWidth < 768) WorkspaceUI.toggleMobileDrawer(false);"
+                                        class="w-full px-2 py-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-800 text-left text-xs font-medium truncate flex items-center gap-1.5 transition">
+                                    <i class="ph-duotone ph-file-text text-indigo-500 shrink-0"></i>
+                                    <span class="truncate">${AssetManager.escapeHtml(n.title)}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `).join('');
+            },
+
+            async renderImagesSidebar() {
+                const container = document.getElementById('sidebar-content-images');
+                if (!container) return;
+                const assets = await StoryWeaverDB.getByIndex('assets', 'projectId', App.currentProject.id);
+                assets.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                container.innerHTML = `
+                    <button onclick="AssetManager.uploadPrompt()"
+                            class="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-emerald-300 dark:border-emerald-800 hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                        <i class="ph-bold ph-upload-simple text-base"></i>
+                        <span>새 이미지 업로드</span>
+                    </button>
+                    ${assets.length === 0 ? `
+                        <div class="py-8 text-center text-xs text-slate-400">보관된 이미지가 없습니다.</div>
+                    ` : `
+                        <div id="sidebar-asset-cards" class="space-y-2 pt-1">
+                            ${assets.map(a => `
+                                <div class="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 space-y-1.5">
+                                    <div class="aspect-video rounded-lg bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center">
+                                        <img data-asset-preview="${a.id}" alt="${AssetManager.escapeHtml(a.fileName)}" class="w-full h-full object-cover">
+                                    </div>
+                                    <div class="flex items-center justify-between gap-1">
+                                        <span class="text-[11px] font-semibold truncate flex-1">${AssetManager.escapeHtml(a.fileName)}</span>
+                                        <button onclick="AssetManager.renameAsset('${a.id}')" class="p-1 text-slate-400 hover:text-indigo-500" title="이름 변경">
+                                            <i class="ph-bold ph-pencil-simple text-xs"></i>
+                                        </button>
+                                        <button onclick="AssetManager.deleteAsset('${a.id}')" class="p-1 text-slate-400 hover:text-rose-500" title="삭제">
+                                            <i class="ph-bold ph-trash text-xs"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `}
+                `;
+
+                for (const a of assets) {
+                    const imgEl = container.querySelector(`img[data-asset-preview="${a.id}"]`);
+                    if (imgEl) {
+                        const url = await AssetManager.getAssetUrl(a.id);
+                        if (url) imgEl.src = url;
+                    }
+                }
+            },
+
+            async toggleFolder(folderId) {
+                const folder = await StoryWeaverDB.get('nodes', folderId);
+                if (!folder || folder.type !== 'folder') return;
+                folder.isExpanded = !(folder.isExpanded !== false);
+                await StoryWeaverDB.put('nodes', folder);
+                await this.renderTreeSidebar();
+            },
+
+            async openNodeContextMenu(nodeId) {
+                const node = await StoryWeaverDB.get('nodes', nodeId);
+                if (!node) return;
+                const isFolder = node.type === 'folder';
+
+                PickerModal.open(node.title, `
+                    <div class="space-y-2">
+                        ${isFolder ? `
+                            <button onclick="PickerModal.close(); WorkspaceUI.openNewNodeMenu('${nodeId}');"
+                                    class="w-full p-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 flex items-center gap-2.5 font-bold text-xs">
+                                <i class="ph-bold ph-plus-circle text-base"></i> 이 폴더 안에 새 항목 만들기
+                            </button>
+                        ` : `
+                            <button onclick="PickerModal.close(); WorkspaceUI.openNodeInPane('${nodeId}', 'center');"
+                                    class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 flex items-center gap-2.5 font-semibold text-xs">
+                                <i class="ph-bold ph-arrow-square-in text-indigo-500 text-base"></i> ${this.getPaneDisplayName('center')}에서 열기
+                            </button>
+                            <button onclick="PickerModal.close(); WorkspaceUI.openNodeInPane('${nodeId}', 'right');"
+                                    class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 flex items-center gap-2.5 font-semibold text-xs">
+                                <i class="ph-bold ph-columns text-emerald-500 text-base"></i> ${this.getPaneDisplayName('right')}에서 열기
+                            </button>
+                            <button onclick="PickerModal.close(); WorkspaceUI.duplicateNode('${nodeId}');"
+                                    class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 font-semibold text-xs">
+                                <i class="ph-bold ph-copy text-slate-500 text-base"></i> 항목 복제
+                            </button>
+                        `}
+                        <button onclick="PickerModal.close(); WorkspaceUI.renameNodeModal('${nodeId}');"
+                                class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 font-semibold text-xs">
+                            <i class="ph-bold ph-pencil-simple text-slate-500 text-base"></i> 이름 변경
+                        </button>
+                        <button onclick="PickerModal.close(); WorkspaceUI.moveNodeModal('${nodeId}');"
+                                class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2.5 font-semibold text-xs">
+                            <i class="ph-bold ph-folder-simple-dashed text-amber-500 text-base"></i> 폴더 위치 이동
+                        </button>
+                        <button onclick="PickerModal.close(); WorkspaceUI.deleteNode('${nodeId}');"
+                                class="w-full p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 flex items-center gap-2.5 font-semibold text-xs">
+                            <i class="ph-bold ph-trash text-base"></i> 삭제하기
+                        </button>
+                    </div>
+                `);
+            },
+
+            setNewNodeTargetPane(pane) {
+                this.newNodeTargetPane = pane === 'right' ? 'right' : 'center';
+                const btnCenter = document.getElementById('new-node-pane-center');
+                const btnRight = document.getElementById('new-node-pane-right');
+                const activeCls = 'py-1.5 px-2 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-xs transition whitespace-nowrap';
+                const inactiveCls = 'py-1.5 px-2 rounded-lg text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition whitespace-nowrap';
+                if (btnCenter) btnCenter.className = this.newNodeTargetPane === 'center' ? activeCls : inactiveCls;
+                if (btnRight) btnRight.className = this.newNodeTargetPane === 'right' ? activeCls : inactiveCls;
+            },
+
+            async openNewNodeMenu(defaultParentId = '') {
+                if (!App.currentProject) return;
+                this.updateOrientationLabels();
+                this.setNewNodeTargetPane(this.newNodeTargetPane || 'center');
+
+                const allNodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
+                const folders = allNodes.filter(n => n.type === 'folder').sort((a, b) => (a.order || 0) - (b.order || 0));
+
+                const parentSelect = document.getElementById('new-node-parent');
+                if (parentSelect) {
+                    parentSelect.innerHTML = `<option value="">최상위 루트</option>` + folders.map(f =>
+                        `<option value="${f.id}" ${f.id === defaultParentId ? 'selected' : ''}>📁 ${AssetManager.escapeHtml(f.title)}</option>`
+                    ).join('');
+                }
+
+                const tplWrap = document.getElementById('new-node-template-wrap');
+                const tplSelect = document.getElementById('new-node-template');
+                const templateFolderId = App.currentProject.templateFolderId;
+                const templates = templateFolderId
+                    ? allNodes.filter(n => n.parentId === templateFolderId && n.type === 'note')
+                    : [];
+
+                if (tplWrap && tplSelect) {
+                    if (templates.length > 0) {
+                        tplWrap.classList.remove('hidden');
+                        tplSelect.innerHTML = `<option value="">빈 일반 노트로 시작</option>` + templates.map(t =>
+                            `<option value="${t.id}">✨ ${AssetManager.escapeHtml(t.title)}</option>`
+                        ).join('');
+                    } else {
+                        tplWrap.classList.add('hidden');
+                        tplSelect.innerHTML = `<option value="">빈 일반 노트로 시작</option>`;
+                    }
+                }
+
+                const titleInput = document.getElementById('new-node-title');
+                if (titleInput) titleInput.value = '';
+                document.getElementById('modal-new-node').classList.remove('hidden');
+                setTimeout(() => titleInput?.focus(), 50);
+            },
+
+            closeNewNodeMenu() {
+                document.getElementById('modal-new-node').classList.add('hidden');
+            },
+
+            async createNode(type) {
+                if (!App.currentProject) return;
+                const defaultTitles = {
+                    folder: '새 폴더',
+                    note: '새 설정 노트',
+                    timeline: '새 연대기 타임라인',
+                    character_map: '새 인물 관계도',
+                    world_map: '새 세계관 지도'
+                };
+                const rawTitle = document.getElementById('new-node-title')?.value.trim();
+                const title = rawTitle || defaultTitles[type] || '새 항목';
+                const parentId = document.getElementById('new-node-parent')?.value || null;
+                const templateId = type === 'note' ? (document.getElementById('new-node-template')?.value || '') : '';
+
+                let initialData = {};
+                let initialTags = [];
+
+                if (type === 'note') {
+                    initialData = { content: '', properties: [] };
+                    if (templateId) {
+                        const tpl = await StoryWeaverDB.get('nodes', templateId);
+                        if (tpl) {
+                            initialData.content = tpl.data?.content || '';
+                            initialData.properties = (tpl.data?.properties || []).map(p => ({
+                                id: 'prop_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                                key: p.key || '',
+                                value: p.value || ''
+                            }));
+                            initialTags = [...(tpl.tags || [])];
+                        }
+                    }
+                } else if (type === 'timeline') {
+                    initialData = { groups: [], events: [] };
+                } else if (type === 'character_map') {
+                    initialData = { viewport: { x: 180, y: 180, scale: 1 }, characters: [], relations: [] };
+                } else if (type === 'world_map') {
+                    initialData = { viewport: { x: 100, y: 100, scale: 1 }, backgroundAssetId: null, strokes: [], pins: [] };
+                }
+
+                const newNode = {
+                    id: 'node_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                    projectId: App.currentProject.id,
+                    parentId,
+                    type,
+                    title,
+                    tags: initialTags,
+                    isExpanded: true,
+                    order: Date.now(),
+                    data: initialData,
+                    createdAt: Date.now(),
+                    updatedAt: Date.now()
+                };
+
+                await StoryWeaverDB.put('nodes', newNode);
+                this.closeNewNodeMenu();
+                await this.refreshSidebar();
+
+                if (type !== 'folder') {
+                    await this.openNodeInPane(newNode.id, this.newNodeTargetPane || 'center');
+                }
+                UI.toast(`'${title}' 항목이 생성되었습니다.`, 'success');
+            },
+
+            async openNodeInPane(nodeId, pane = 'center', recordHistory = true) {
+                const node = await StoryWeaverDB.get('nodes', nodeId);
+                if (!node || node.type === 'folder') return;
+
+                if (pane === 'right' && !this.isSplitOpen) {
+                    this.isSplitOpen = true;
+                    if (window.innerWidth < 768) {
+                        this.mobileSplitRatio = 0.5;
+                    } else {
+                        this.desktopSplitRatio = 0.58;
+                    }
+                    this.mobileSnappedState = null;
+                    this.syncSplitLayout();
+                    if (!this.activeNodeIds.center) {
+                        this.renderEmptyCenterPane();
+                    }
+                }
+
+                const prevId = this.activeNodeIds[pane];
+                if (recordHistory && prevId && prevId !== nodeId) {
+                    this.paneHistory[pane].push(prevId);
+                }
+
+                this.activeNodeIds[pane] = nodeId;
+                await this.rerenderPane(pane, nodeId);
+                this.updateFloatingNewBtnVisibility();
+                await this.refreshSidebar();
+                await this.saveLastOpenedState();
+            },
+
+            async rerenderPane(pane, nodeId) {
+                const node = await StoryWeaverDB.get('nodes', nodeId);
+                if (!node) return;
+                if (node.type === 'note') {
+                    NoteEditor.render(node, pane);
+                } else if (node.type === 'timeline') {
+                    TimelineEditor.render(node, pane);
+                } else if (node.type === 'character_map') {
+                    CharacterMapEditor.render(node, pane);
+                } else if (node.type === 'world_map') {
+                    await WorldMapEditor.render(node, pane);
+                }
+            },
+
+            async goBackPane(pane) {
+                const hist = this.paneHistory[pane];
+                if (hist && hist.length > 0) {
+                    const prevId = hist.pop();
+                    await this.openNodeInPane(prevId, pane, false);
+                    return;
+                }
+                this.closePane(pane);
             },
 
             async confirmMoveNode(nodeId, targetParentId) {
