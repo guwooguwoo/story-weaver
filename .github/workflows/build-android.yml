@@ -1,163 +1,132 @@
-name: Build Android APK & Play Store AAB
+name: Build Signed Android Release Package (AAB + APK)
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ main, master ]
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: 1. 저장소 코드 가져오기
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: 2. 빌드 버전 자동 증가 (versionCode +1, versionName 패치 증가)
-        run: |
-          python3 - << 'EOF'
-          import json, os
-
-          ver_file = ".github/version.json"
-          os.makedirs(".github", exist_ok=True)
-
-          if os.path.exists(ver_file):
-              with open(ver_file, "r", encoding="utf-8") as f:
-                  ver = json.load(f)
-          else:
-              ver = {"major": 1, "minor": 0, "patch": 0, "versionCode": 1}
-
-          ver["versionCode"] = int(ver.get("versionCode", 1)) + 1
-          ver["patch"] = int(ver.get("patch", 0)) + 1
-          major = ver.get("major", 1)
-          minor = ver.get("minor", 0)
-          patch = ver.get("patch", 1)
-          code = ver["versionCode"]
-          ver_name = f"{major}.{minor}.{patch}"
-
-          with open(ver_file, "w", encoding="utf-8") as f:
-              json.dump(ver, f, indent=2)
-
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"VERSION_CODE={code}\n")
-              env.write(f"VERSION_NAME={ver_name}\n")
-
-          print(f"빌드 버전 적용 -> versionCode: {code}, versionName: {ver_name}")
-          EOF
-
-      - name: 3. Node.js 20 설치
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
 
-      - name: 4. Java JDK 17 설치 (Android 빌드 필수)
+      - name: Setup Java JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 5. Capacitor 및 플러그인 설치
-        run: npm install
-
-      - name: 6. Android 프로젝트 초기화 및 동기화
+      - name: Prepare Web Assets & Capacitor Android
         run: |
-          npx cap init "StoryWeaver" "com.storyweaver.app" --web-dir www
-          npx cap add android
+          mkdir -p www
+          if [ -f index.html ] && [ ! -f www/index.html ]; then
+            cp index.html www/index.html
+          fi
+
+          if [ ! -f package.json ]; then
+            npm init -y
+            npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share @capacitor/app @capacitor/assets
+          else
+            npm install
+          fi
+
+          if [ ! -d android ]; then
+            npx cap init StoryWeaver com.storyweaver.app --web-dir www
+            npx cap add android
+          fi
+
+          # assets/icon-only.png 등이 있을 경우 앱 아이콘 자동 생성
+          if [ -d assets ]; then
+            npx capacitor-assets generate --android || true
+          fi
+
           npx cap sync android
 
-      - name: 7. Android app/build.gradle에 증가된 버전 반영
-        run: |
-          python3 - << 'EOF'
-          import os, re
-
-          gradle_path = "android/app/build.gradle"
-          code = os.environ["VERSION_CODE"]
-          name = os.environ["VERSION_NAME"]
-
-          with open(gradle_path, "r", encoding="utf-8") as f:
-              content = f.read()
-
-          content = re.sub(r"versionCode\s+\d+", f"versionCode {code}", content)
-          content = re.sub(r'versionName\s+"[^"]+"', f'versionName "{name}"', content)
-
-          with open(gradle_path, "w", encoding="utf-8") as f:
-              f.write(content)
-          EOF
-
-      - name: 8. 준비된 투명 PNG 아이콘 자동 적용
-        run: |
-          if [ -f "assets/icon-only.png" ]; then
-            cp -f assets/icon-only.png assets/icon.png
-            cp -f assets/icon-only.png assets/splash.png
-            npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#ffffff'
-          else
-            echo "⚠️ assets/icon-only.png 파일을 찾을 수 없어 기본 아이콘으로 빌드합니다."
-          fi
-
-      - name: 9. 안드로이드 파일 저장 권한(AndroidManifest.xml) 추가
-        run: |
-          python3 - << 'EOF'
-          path = "android/app/src/main/AndroidManifest.xml"
-          with open(path, "r", encoding="utf-8") as f:
-              content = f.read()
-          perms = [
-              '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />',
-              '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />',
-              '<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />'
-          ]
-          for p in perms:
-              if p not in content:
-                  content = content.replace("<application", p + "\n    <application", 1)
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(content)
-          EOF
-
-      - name: 10. 테스트용 APK 빌드 (assembleDebug)
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: 11. 플레이 스토어 출시용 서명 AAB 빌드 (bundleRelease)
-        working-directory: android
+      - name: Decode Keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "❌ ANDROID_KEYSTORE_BASE64 시크릿이 비어 있습니다! Settings > Secrets > Actions를 확인하세요."
-            exit 1
-          fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release-key.jks
-          ./gradlew bundleRelease \
-            -Pandroid.injected.signing.store.file="$(pwd)/app/release-key.jks" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > ${{ github.workspace }}/release-key.jks
 
-      - name: 12. 증가된 버전 정보를 저장소에 커밋
+      - name: Configure Release Signing & Version in build.gradle
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add .github/version.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: bump android version to ${{ env.VERSION_NAME }} (${{ env.VERSION_CODE }}) [skip ci]"
-            git push
-          fi
+          python3 - << 'EOF'
+          import json
+          import re
+          from pathlib import Path
 
-      - name: 13. 완성된 테스트용 APK 업로드
+          gradle_path = Path("android/app/build.gradle")
+          if gradle_path.exists():
+              text = gradle_path.read_text(encoding="utf-8")
+
+              # .github/version.json 또는 루트 version.json이 있으면 versionCode / versionName 자동 반영
+              ver_path = Path(".github/version.json") if Path(".github/version.json").exists() else Path("version.json")
+              if ver_path.exists():
+                  try:
+                      vdata = json.loads(ver_path.read_text(encoding="utf-8"))
+                      vcode = vdata.get("versionCode") or vdata.get("code")
+                      vname = vdata.get("versionName") or vdata.get("version")
+                      if vcode:
+                          text = re.sub(r"versionCode\s+\d+", f"versionCode {vcode}", text, count=1)
+                      if vname:
+                          text = re.sub(r'versionName\s+"[^"]+"', f'versionName "{vname}"', text, count=1)
+                  except Exception as e:
+                      print("version.json parse skipped:", e)
+
+              signing_block = """
+          signingConfigs {
+              release {
+                  if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+          }
+          """
+              if "signingConfigs" not in text and "buildTypes {" in text:
+                  text = text.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
+              if "release {" in text and "signingConfig signingConfigs.release" not in text:
+                  text = text.replace(
+                      "buildTypes {\n        release {",
+                      "buildTypes {\n        release {\n            signingConfig signingConfigs.release",
+                      1
+                  )
+              gradle_path.write_text(text, encoding="utf-8")
+          EOF
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew
+
+      - name: Build Signed AAB & APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/release-key.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          ./gradlew bundleRelease assembleRelease
+
+      - name: Collect AAB & APK into Single Release Folder
+        run: |
+          mkdir -p release-package
+          cp android/app/build/outputs/bundle/release/app-release.aab release-package/StoryWeaver-release.aab
+          cp android/app/build/outputs/apk/release/app-release.apk release-package/StoryWeaver-release.apk
+          ls -lh release-package/
+
+      - name: Upload Combined Release Package (AAB + APK in 1 ZIP)
         uses: actions/upload-artifact@v4
         with:
-          name: StoryWeaver-Debug-APK-v${{ env.VERSION_NAME }}(${{ env.VERSION_CODE }})
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: 14. 완성된 스토어 출시용 서명 AAB 업로드
-        uses: actions/upload-artifact@v4
-        with:
-          name: StoryWeaver-Release-AAB-v${{ env.VERSION_NAME }}(${{ env.VERSION_CODE }})
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          name: StoryWeaver-Android-Release
+          path: release-package/
+          if-no-files-found: error
