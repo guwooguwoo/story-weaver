@@ -1,0 +1,9 @@
+{
+  "appId": "com.storyweaver.app",
+  "appName": "StoryWeaver",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}
