@@ -26,27 +26,37 @@ jobs:
 
       - name: Prepare Web Assets & Capacitor Android
         run: |
-          mkdir -p www
+          mkdir -p www assets
           if [ -f index.html ] && [ ! -f www/index.html ]; then
             cp index.html www/index.html
           fi
 
           if [ ! -f package.json ]; then
             npm init -y
-            npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share @capacitor/app @capacitor/assets
-          else
-            npm install
           fi
+
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share @capacitor/app
+          npm install -D @capacitor/assets
 
           if [ ! -d android ]; then
             npx cap init StoryWeaver com.storyweaver.app --web-dir www
             npx cap add android
           fi
 
-          # assets/icon-only.png 등이 있을 경우 앱 아이콘 자동 생성
-          if [ -d assets ]; then
-            npx capacitor-assets generate --android || true
+          # assets/icon.png 및 icon-only.png 준비 (www/icon-512.png 자동 활용)
+          if [ ! -f assets/icon.png ]; then
+            if [ -f assets/icon-only.png ]; then
+              cp assets/icon-only.png assets/icon.png
+            elif [ -f www/icon-512.png ]; then
+              cp www/icon-512.png assets/icon.png
+            fi
           fi
+          if [ ! -f assets/icon-only.png ] && [ -f assets/icon.png ]; then
+            cp assets/icon.png assets/icon-only.png
+          fi
+
+          # 안드로이드 런처 아이콘(일반 + 적응형) 생성
+          npx capacitor-assets generate --android --iconBackgroundColor '#4f46e5'
 
           npx cap sync android
 
@@ -54,7 +64,7 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > ${{ github.workspace }}/release-key.jks
+          echo "$ANDROID_KEYSTORE_BASE64" \vert{} tr -d '\n\r ' \vert{} base64 --decode > ${{ github.workspace }}/release-key.jks
 
       - name: Configure Release Signing & Version in build.gradle
         run: |
@@ -99,34 +109,3 @@ jobs:
                   text = text.replace(
                       "buildTypes {\n        release {",
                       "buildTypes {\n        release {\n            signingConfig signingConfigs.release",
-                      1
-                  )
-              gradle_path.write_text(text, encoding="utf-8")
-          EOF
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x android/gradlew
-
-      - name: Build Signed AAB & APK
-        env:
-          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/release-key.jks
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          cd android
-          ./gradlew bundleRelease assembleRelease
-
-      - name: Collect AAB & APK into Single Release Folder
-        run: |
-          mkdir -p release-package
-          cp android/app/build/outputs/bundle/release/app-release.aab release-package/StoryWeaver-release.aab
-          cp android/app/build/outputs/apk/release/app-release.apk release-package/StoryWeaver-release.apk
-          ls -lh release-package/
-
-      - name: Upload Combined Release Package (AAB + APK in 1 ZIP)
-        uses: actions/upload-artifact@v4
-        with:
-          name: StoryWeaver-Android-Release
-          path: release-package/
-          if-no-files-found: error
