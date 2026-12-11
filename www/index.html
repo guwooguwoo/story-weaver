@@ -239,7 +239,7 @@
                         <span>전체 데이터 백업 및 복원</span>
                     </h2>
                     <p class="text-xs text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
-                        모든 데이터는 기기 내부(IndexedDB)에 오프라인 저장됩니다. 기기 변경이나 백업을 위해 JSON 또는 이미지 원본이 포함된 ZIP 파일로 내보낼 수 있으며, 안드로이드 내 파일(<span id="auto-backup-root-inline" class="font-semibold text-emerald-600 dark:text-emerald-400">Documents/StoryWeaver</span>)에 각 프로젝트의 폴더와 파일 구조를 그대로 유지하여 백업·복원할 수 있습니다.
+                        모든 데이터는 기기 내부(IndexedDB)에 오프라인 저장됩니다. 기기 변경이나 백업을 위해 JSON 또는 이미지 원본이 포함된 ZIP 파일로 내보낼 수 있으며, 안드로이드 내 파일(<span id="auto-backup-root-inline" class="font-semibold text-emerald-600 dark:text-emerald-400">Documents/StoryWeaver</span>) 또는 SAF로 선택한 사용자 폴더에 각 프로젝트의 폴더와 파일 구조를 그대로 유지하여 백업·복원할 수 있습니다.
                     </p>
 
                     <div class="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/70 mb-4 space-y-2.5">
@@ -2138,13 +2138,167 @@
         };
 
         /**
-         * 5. 전체 데이터 백업 & 복원 매니저 (JSON & ZIP + 웹표준 File System Access API / OPFS / webkitdirectory + 안드로이드 APK 호환)
+         * 5. 전체 데이터 백업 & 복원 매니저 (JSON & ZIP + 웹표준 File System Access API / OPFS / webkitdirectory + 안드로이드 APK SAF & Filesystem 호환)
          */
         const BackupManager = {
             autoBackupTimer: null,
             isAutoBackingUp: false,
             projectMetaFileName: '.storyweaver_project.json',
             webDirHandle: null,
+
+            getAndroidSAFPlugin() {
+                const plugins = window.Capacitor?.Plugins || {};
+                return plugins.Saf || plugins.AndroidSaf || plugins.ScopedStorage || plugins.DirectoryPicker || null;
+            },
+
+            getSavedSafTreeUri() {
+                return ThemeManager.settings?.backupFolder?.safTreeUri || '';
+            },
+
+            formatSafUriLabel(uri, customLabel = '') {
+                if (customLabel) return customLabel;
+                if (!uri) return '';
+                try {
+                    const decoded = decodeURIComponent(uri);
+                    const treePart = decoded.split('/tree/').pop() || decoded;
+                    const clean = treePart.replace(/^primary:/i, '내부 저장소/').replace(/:/g, '/');
+                    return `SAF (${clean})`;
+                } catch (_) {
+                    return 'SAF 선택 폴더';
+                }
+            },
+
+            async invokeAndroidSafDirectoryPicker() {
+                const safPlugin = this.getAndroidSAFPlugin();
+                if (safPlugin) {
+                    const pickerMethods = ['pickDirectory', 'openDocumentTree', 'selectDirectory', 'getDirectory'];
+                    for (const fnName of pickerMethods) {
+                        if (typeof safPlugin[fnName] === 'function') {
+                            const res = await safPlugin[fnName]({ persistablePermission: true });
+                            const uri = res?.uri || res?.treeUri || res?.url || res?.path;
+                            if (uri) {
+                                return {
+                                    uri,
+                                    label: res?.name || res?.displayName || this.formatSafUriLabel(uri)
+                                };
+                            }
+                        }
+                    }
+                }
+
+                const nativeBridge = window.AndroidSafBridge || window.StoryWeaverSaf;
+                if (nativeBridge && typeof nativeBridge.pickDirectory === 'function') {
+                    const res = await Promise.resolve(nativeBridge.pickDirectory());
+                    const parsed = typeof res === 'string' ? JSON.parse(res) : res;
+                    if (parsed?.uri) {
+                        return {
+                            uri: parsed.uri,
+                            label: parsed.name || this.formatSafUriLabel(parsed.uri)
+                        };
+                    }
+                }
+
+                return null;
+            },
+
+            async writeSnapshotToAndroidSaf(treeUri, desiredFiles) {
+                const safPlugin = this.getAndroidSAFPlugin();
+                const nativeBridge = window.AndroidSafBridge || window.StoryWeaverSaf;
+                const serializedEntries = [];
+
+                for (const [relPath, spec] of desiredFiles.entries()) {
+                    let base64Data = '';
+                    let mimeType = 'application/octet-stream';
+                    if (spec.kind === 'text') {
+                        base64Data = this.utf8ToBase64(spec.content);
+                        mimeType = relPath.endsWith('.json') ? 'application/json' : 'text/markdown';
+                    } else if (spec.kind === 'blob' && spec.blob) {
+                        const dataUrl = await this.blobToBase64(spec.blob);
+                        base64Data = dataUrl.split(',')[1] || '';
+                        mimeType = spec.blob.type || 'image/png';
+                    }
+                    serializedEntries.push({
+                        relPath: relPath.replace(/^\/+/, ''),
+                        base64Data,
+                        mimeType
+                    });
+                }
+
+                if (safPlugin) {
+                    if (typeof safPlugin.writeBackupTree === 'function') {
+                        await safPlugin.writeBackupTree({ treeUri, entries: serializedEntries });
+                        return true;
+                    }
+                    if (typeof safPlugin.writeFile === 'function') {
+                        for (const entry of serializedEntries) {
+                            await safPlugin.writeFile({
+                                treeUri,
+                                uri: treeUri,
+                                path: entry.relPath,
+                                relativePath: entry.relPath,
+                                data: entry.base64Data,
+                                mimeType: entry.mimeType,
+                                recursive: true
+                            });
+                        }
+                        return true;
+                    }
+                }
+
+                if (nativeBridge && typeof nativeBridge.writeBackupTree === 'function') {
+                    await Promise.resolve(nativeBridge.writeBackupTree(treeUri, JSON.stringify(serializedEntries)));
+                    return true;
+                }
+
+                return false;
+            },
+
+            async readFromAndroidSaf(treeUri) {
+                const safPlugin = this.getAndroidSAFPlugin();
+                const nativeBridge = window.AndroidSafBridge || window.StoryWeaverSaf;
+                let filesMap = null;
+
+                if (safPlugin && typeof safPlugin.readBackupTree === 'function') {
+                    const res = await safPlugin.readBackupTree({ treeUri });
+                    filesMap = res?.files || null;
+                } else if (nativeBridge && typeof nativeBridge.readBackupTree === 'function') {
+                    const raw = await Promise.resolve(nativeBridge.readBackupTree(treeUri));
+                    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                    filesMap = parsed?.files || parsed || null;
+                }
+
+                if (!filesMap || typeof filesMap !== 'object') return null;
+
+                const projects = [];
+                const nodes = [];
+                const assets = [];
+                let settings = [];
+
+                for (const [relPath, entry] of Object.entries(filesMap)) {
+                    if (!relPath.endsWith(`/${this.projectMetaFileName}`) && relPath !== this.projectMetaFileName) continue;
+                    try {
+                        const b64 = typeof entry === 'string' ? entry : entry.data;
+                        const meta = JSON.parse(this.base64ToUtf8(b64));
+                        if (meta && meta.app === 'StoryWeaver' && meta.project) {
+                            if (!settings.length && Array.isArray(meta.settings)) settings = meta.settings;
+                            projects.push(meta.project);
+                            nodes.push(...(meta.nodes || []));
+
+                            for (const a of (meta.assets || [])) {
+                                let blob = null;
+                                const assetEntry = a.relPath ? filesMap[a.relPath] : null;
+                                if (assetEntry) {
+                                    const imgB64 = typeof assetEntry === 'string' ? assetEntry : assetEntry.data;
+                                    blob = this.base64ToBlob(`data:${a.mimeType || 'image/png'};base64,${imgB64}`, a.mimeType);
+                                }
+                                assets.push({ ...a, blob });
+                            }
+                        }
+                    } catch (_) {}
+                }
+
+                return projects.length ? { settings, projects, nodes, assets } : null;
+            },
 
             sanitizePathSegment(name, fallback = 'untitled') {
                 const cleaned = String(name || fallback)
@@ -2224,13 +2378,14 @@
 
             getBackupFolderConfig() {
                 const cfg = ThemeManager.settings?.backupFolder || {};
-                const validDirs = ['DOCUMENTS', 'EXTERNAL_STORAGE', 'OPFS'];
+                const validDirs = ['DOCUMENTS', 'EXTERNAL_STORAGE', 'OPFS', 'SAF'];
                 const directory = validDirs.includes(cfg.directory) ? cfg.directory : 'DOCUMENTS';
                 const cleanSub = String(cfg.subPath ?? 'StoryWeaver').replace(/^\/+|\/+$/g, '').trim();
                 return {
                     directory,
                     subPath: cleanSub,
-                    customLabel: cfg.customLabel || ''
+                    customLabel: cfg.customLabel || '',
+                    safTreeUri: cfg.safTreeUri || ''
                 };
             },
 
@@ -2238,6 +2393,9 @@
                 const cfg = this.getBackupFolderConfig();
                 if (this.webDirHandle) {
                     return `기기 로컬 폴더 (${this.webDirHandle.name})`;
+                }
+                if (cfg.directory === 'SAF' && cfg.safTreeUri) {
+                    return this.formatSafUriLabel(cfg.safTreeUri, cfg.customLabel);
                 }
                 if (cfg.directory === 'OPFS') {
                     return cfg.subPath ? `앱 내부 저장소(OPFS)/${cfg.subPath}` : '앱 내부 저장소(OPFS)';
@@ -2279,6 +2437,8 @@
                 const supportsOPFS = !!(navigator.storage && typeof navigator.storage.getDirectory === 'function');
                 const isInIframe = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
                 const isNativeAndroid = !!(window.Capacitor?.isNativePlatform && window.Capacitor.isNativePlatform());
+                const hasSafBridge = !!(this.getAndroidSAFPlugin() || window.AndroidSafBridge || window.StoryWeaverSaf);
+                const hasConnectedFolder = !!(this.webDirHandle || (cfg.directory === 'SAF' && cfg.safTreeUri));
 
                 PickerModal.open('기기 내부 저장폴더 설정', `
                     <div class="space-y-4">
@@ -2289,31 +2449,35 @@
                         <div class="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 space-y-2.5">
                             <div class="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
                                 <i class="ph-bold ph-folder-notch-open"></i>
-                                <span>기기 내 저장폴더 연결</span>
+                                <span>기기 내 저장폴더 연결 ${isNativeAndroid ? '(Android SAF)' : ''}</span>
                             </div>
-                            <div class="text-[11px] text-slate-600 dark:text-slate-300">
+                            <div class="text-[11px] text-slate-600 dark:text-slate-300 break-all">
                                 현재 연결: <strong>${this.webDirHandle ? AssetManager.escapeHtml(this.webDirHandle.name) : AssetManager.escapeHtml(this.getFormattedBackupPath())}</strong>
                             </div>
                             <div class="flex flex-col sm:flex-row gap-2">
                                 <button type="button" onclick="BackupManager.pickWebDirectory()"
                                         class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
                                     <i class="ph-bold ph-folder-notch-plus"></i>
-                                    <span>기기 내 저장폴더 선택</span>
+                                    <span>${isNativeAndroid ? 'Android SAF 저장폴더 선택' : '기기 내 저장폴더 선택'}</span>
                                 </button>
-                                ${this.webDirHandle ? `
+                                ${hasConnectedFolder ? `
                                     <button type="button" onclick="BackupManager.disconnectWebDirectory()"
                                             class="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-rose-500 hover:bg-rose-50">
                                         연결 해제
                                     </button>
                                 ` : ''}
                             </div>
-                            ${(!supportsWebPicker || isInIframe || isNativeAndroid) ? `
+                            ${isNativeAndroid ? `
+                                <div class="text-[11px] ${hasSafBridge ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40' : 'text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40'} px-2.5 py-2 rounded-lg leading-relaxed">
+                                    ${hasSafBridge
+                                        ? '※ Android SAF 플러그인이 감지되었습니다. 상단 버튼을 눌러 원하는 내부 저장소/SD카드 폴더를 직접 선택할 수 있습니다.'
+                                        : '※ 현재 APK 빌드에 네이티브 SAF 브릿지가 미탑재된 경우, 아래 기본 저장 위치(내 파일 > Documents/StoryWeaver)로 자동 폴백 저장됩니다.'}
+                                </div>
+                            ` : (!supportsWebPicker || isInIframe) ? `
                                 <div class="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40 px-2.5 py-2 rounded-lg leading-relaxed">
-                                    ${isNativeAndroid
-                                        ? '※ 안드로이드 앱에서는 OS 보안 정책상 시스템 폴더 피커 대신 아래 선택한 공용 폴더(내 파일 > Documents 또는 내부 저장소)에 자동으로 직접 저장됩니다.'
-                                        : isInIframe
-                                            ? '※ 미리보기(iframe) 창에서는 브라우저 보안상 시스템 폴더 창이 제한되어, 버튼 클릭 시 브라우저 내부 저장소(OPFS)로 자동 연결됩니다.'
-                                            : '※ 현재 모바일 브라우저는 실시간 폴더 쓰기 창을 지원하지 않아, 버튼 클릭 시 브라우저 저장소(OPFS)로 자동 연결되거나 ZIP 백업을 사용할 수 있습니다.'}
+                                    ${isInIframe
+                                        ? '※ 미리보기(iframe) 창에서는 브라우저 보안상 시스템 폴더 창이 제한되어, 버튼 클릭 시 브라우저 내부 저장소(OPFS)로 자동 연결됩니다.'
+                                        : '※ 현재 모바일 브라우저는 실시간 폴더 쓰기 창을 지원하지 않아, 버튼 클릭 시 브라우저 저장소(OPFS)로 자동 연결되거나 ZIP 백업을 사용할 수 있습니다.'}
                                 </div>
                             ` : ''}
                         </div>
@@ -2322,6 +2486,7 @@
                             <div>
                                 <label class="block text-xs font-semibold text-slate-500 mb-1">기본 저장 위치</label>
                                 <select id="backup-cfg-directory" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+                                    ${cfg.safTreeUri ? `<option value="SAF" ${cfg.directory === 'SAF' ? 'selected' : ''}>Android SAF 선택 폴더 (${AssetManager.escapeHtml(this.formatSafUriLabel(cfg.safTreeUri, cfg.customLabel))})</option>` : ''}
                                     <option value="DOCUMENTS" ${cfg.directory === 'DOCUMENTS' ? 'selected' : ''}>내 파일 &gt; Documents (내 문서 공용 폴더 - 권장)</option>
                                     <option value="EXTERNAL_STORAGE" ${cfg.directory === 'EXTERNAL_STORAGE' ? 'selected' : ''}>내 파일 &gt; 내부 저장소 최상위 (Android 공용 루트)</option>
                                     ${supportsOPFS ? `<option value="OPFS" ${cfg.directory === 'OPFS' ? 'selected' : ''}>브라우저 전용 저장소 (OPFS 내부 트리)</option>` : ''}
@@ -2350,11 +2515,37 @@
                 const isNativeAndroid = !!(window.Capacitor?.isNativePlatform && window.Capacitor.isNativePlatform());
 
                 if (isNativeAndroid) {
+                    try {
+                        const safPicked = await this.invokeAndroidSafDirectoryPicker();
+                        if (safPicked && safPicked.uri) {
+                            const currentSub = document.getElementById('backup-cfg-subpath')?.value?.trim() || '';
+                            ThemeManager.settings.backupFolder = {
+                                directory: 'SAF',
+                                subPath: currentSub,
+                                safTreeUri: safPicked.uri,
+                                customLabel: safPicked.label || this.formatSafUriLabel(safPicked.uri)
+                            };
+                            await StoryWeaverDB.put('settings', ThemeManager.settings);
+                            const statusEl = document.getElementById('auto-backup-status-text');
+                            if (statusEl) delete statusEl.dataset.syncedOnce;
+                            this.syncBackupFolderUI();
+                            PickerModal.close();
+                            await this.runAutoBackupNow(true);
+                            return;
+                        }
+                    } catch (safErr) {
+                        if (safErr && (safErr.message?.includes('cancel') || safErr.message?.includes('Cancel'))) {
+                            return;
+                        }
+                        console.warn('Android SAF picker failed, falling back to Documents:', safErr);
+                    }
+
                     const currentSub = document.getElementById('backup-cfg-subpath')?.value?.trim() || this.getBackupFolderConfig().subPath || 'StoryWeaver';
                     const currentDir = document.getElementById('backup-cfg-directory')?.value || 'DOCUMENTS';
                     ThemeManager.settings.backupFolder = {
-                        directory: currentDir === 'OPFS' ? 'DOCUMENTS' : currentDir,
+                        directory: (currentDir === 'OPFS' || currentDir === 'SAF') ? 'DOCUMENTS' : currentDir,
                         subPath: currentSub,
+                        safTreeUri: '',
                         customLabel: ''
                     };
                     await StoryWeaverDB.put('settings', ThemeManager.settings);
@@ -2421,6 +2612,15 @@
             async disconnectWebDirectory() {
                 this.webDirHandle = null;
                 await StoryWeaverDB.delete('settings', 'web_backup_dir_handle');
+                if (ThemeManager.settings?.backupFolder?.directory === 'SAF' || ThemeManager.settings?.backupFolder?.safTreeUri) {
+                    ThemeManager.settings.backupFolder = {
+                        directory: 'DOCUMENTS',
+                        subPath: ThemeManager.settings.backupFolder.subPath || 'StoryWeaver',
+                        safTreeUri: '',
+                        customLabel: ''
+                    };
+                    await StoryWeaverDB.put('settings', ThemeManager.settings);
+                }
                 const statusEl = document.getElementById('auto-backup-status-text');
                 if (statusEl) delete statusEl.dataset.syncedOnce;
                 this.syncBackupFolderUI();
@@ -2431,6 +2631,7 @@
             async saveBackupFolderConfig() {
                 const dirEl = document.getElementById('backup-cfg-directory');
                 const subEl = document.getElementById('backup-cfg-subpath');
+                const prevCfg = this.getBackupFolderConfig();
                 const directory = dirEl ? dirEl.value : 'DOCUMENTS';
                 const rawSub = subEl ? subEl.value : 'StoryWeaver';
                 const cleanSub = rawSub
@@ -2442,7 +2643,8 @@
                 ThemeManager.settings.backupFolder = {
                     directory,
                     subPath: cleanSub,
-                    customLabel: ''
+                    safTreeUri: directory === 'SAF' ? prevCfg.safTreeUri : '',
+                    customLabel: directory === 'SAF' ? prevCfg.customLabel : ''
                 };
                 await StoryWeaverDB.put('settings', ThemeManager.settings);
                 const statusEl = document.getElementById('auto-backup-status-text');
@@ -2583,6 +2785,41 @@
                     const projects = await StoryWeaverDB.getAll('projects');
                     const nodes = await StoryWeaverDB.getAll('nodes');
                     const rawAssets = await StoryWeaverDB.getAll('assets');
+
+                    if (cfg.directory === 'SAF' && cfg.safTreeUri) {
+                        const usedRootNames = new Set();
+                        const allDesiredFiles = new Map();
+                        for (const proj of projects) {
+                            const uniqueProjTitle = this.uniqueSegmentName(usedRootNames, this.sanitizePathSegment(proj.title, '프로젝트'));
+                            const projClone = { ...proj, title: uniqueProjTitle };
+                            const projNodes = nodes.filter(n => n.projectId === proj.id);
+                            const projAssets = rawAssets.filter(a => a.projectId === proj.id);
+                            const { desiredFiles } = await this.buildProjectTreeSnapshot(
+                                projClone,
+                                projNodes,
+                                projAssets,
+                                settings,
+                                cfg.subPath || ''
+                            );
+                            for (const [k, v] of desiredFiles.entries()) {
+                                allDesiredFiles.set(k, v);
+                            }
+                        }
+
+                        const safWritten = await this.writeSnapshotToAndroidSaf(cfg.safTreeUri, allDesiredFiles);
+                        if (safWritten) {
+                            const stamp = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                            const statusEl = document.getElementById('auto-backup-status-text');
+                            if (statusEl) {
+                                statusEl.dataset.syncedOnce = 'true';
+                                statusEl.textContent = `최근 SAF 백업 완료 (${stamp}) • ${this.getFormattedBackupPath()}/`;
+                            }
+                            if (showToast) {
+                                UI.toast(`${this.getFormattedBackupPath()} 폴더에 백업 완료 (${projects.length}개 프로젝트)`, 'success');
+                            }
+                            return;
+                        }
+                    }
 
                     if (this.webDirHandle) {
                         const granted = await this.ensureWebDirPermission(this.webDirHandle, 'readwrite');
@@ -2782,6 +3019,13 @@
                             const res = await readFromWebDir(this.webDirHandle);
                             if (res) return res;
                         }
+                    } catch (_) {}
+                }
+
+                if (cfg.directory === 'SAF' && cfg.safTreeUri) {
+                    try {
+                        const res = await this.readFromAndroidSaf(cfg.safTreeUri);
+                        if (res) return res;
                     } catch (_) {}
                 }
 
