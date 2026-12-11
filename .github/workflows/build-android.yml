@@ -16,40 +16,241 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
 
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Decode Keystore File
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > release-keystore.jks
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "$GITHUB_WORKSPACE/release-keystore.jks"
 
-      - name: Install Dependencies & Build Signed APK + AAB
+      - name: Install Dependencies & Prepare Android
         run: |
           npm install
-          npx cap add android
-          if [ -d "assets" ]; then
-            npx capacitor-assets generate --android
+          if [ ! -d "android" ]; then
+            npx cap add android
           fi
-          npm run sync
+          if [ -d "assets" ]; then
+            npx capacitor-assets generate --android || true
+          fi
+
+      - name: Apply Android SAF Bridge & DocumentFile Dependency
+        run: |
+          mkdir -p android/app/src/main/java/com/storyweaver/app
+
+          cat << 'EOF' > android/app/src/main/java/com/storyweaver/app/MainActivity.kt
+          package com.storyweaver.app
+
+          import android.content.Intent
+          import android.net.Uri
+          import android.os.Bundle
+          import android.util.Base64
+          import android.webkit.JavascriptInterface
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.documentfile.provider.DocumentFile
+          import com.getcapacitor.BridgeActivity
+          import org.json.JSONArray
+          import org.json.JSONObject
+
+          class MainActivity : BridgeActivity() {
+            private val prefsName = "storyweaver_saf_prefs"
+            private val keyTreeUri = "saved_tree_uri"
+            private var pendingCallbackId: String? = null
+
+            private val openTreeLauncher = registerForActivityResult(
+              ActivityResultContracts.OpenDocumentTree()
+            ) { uri: Uri? ->
+              val callbackId = pendingCallbackId
+              pendingCallbackId = null
+
+              if (uri != null) {
+                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                  Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                contentResolver.takePersistableUriPermission(uri, flags)
+                getSharedPreferences(prefsName, MODE_PRIVATE)
+                  .edit()
+                  .putString(keyTreeUri, uri.toString())
+                  .apply()
+
+                val doc = DocumentFile.fromTreeUri(this, uri)
+                val displayName = doc?.name ?: "선택된 안드로이드 폴더"
+                notifyWebResult(
+                  callbackId = callbackId,
+                  ok = true,
+                  payloadJson = JSONObject().apply {
+                    put("uri", uri.toString())
+                    put("name", displayName)
+                  }
+                )
+              } else {
+                notifyWebResult(
+                  callbackId = callbackId,
+                  ok = false,
+                  error = "cancelled"
+                )
+              }
+            }
+
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              bridge.webView.post {
+                bridge.webView.addJavascriptInterface(SafJsInterface(), "AndroidSafBridge")
+              }
+            }
+
+            private fun notifyWebResult(
+              callbackId: String?,
+              ok: Boolean,
+              payloadJson: JSONObject? = null,
+              error: String? = null
+            ) {
+              if (callbackId.isNullOrBlank()) return
+              val resultObj = JSONObject().apply {
+                put("callbackId", callbackId)
+                put("ok", ok)
+                if (payloadJson != null) put("data", payloadJson)
+                if (error != null) put("error", error)
+              }
+              val jsLiteral = JSONObject.quote(resultObj.toString())
+              bridge.webView.post {
+                bridge.webView.evaluateJavascript(
+                  "window.__onAndroidSafResult && window.__onAndroidSafResult($jsLiteral);",
+                  null
+                )
+              }
+            }
+
+            inner class SafJsInterface {
+              @JavascriptInterface
+              fun pickDirectory(): String {
+                runOnUiThread {
+                  openTreeLauncher.launch(null)
+                }
+                val savedUri = getSharedPreferences(prefsName, MODE_PRIVATE)
+                  .getString(keyTreeUri, "") ?: ""
+                return JSONObject().apply {
+                  put("uri", savedUri)
+                  put("name", "선택된 안드로이드 폴더")
+                }.toString()
+              }
+
+              @JavascriptInterface
+              fun pickDirectoryAsync(callbackId: String) {
+                pendingCallbackId = callbackId
+                runOnUiThread {
+                  openTreeLauncher.launch(null)
+                }
+              }
+
+              @JavascriptInterface
+              fun writeBackupTree(treeUriStr: String, entriesJson: String): Boolean {
+                val rootUri = Uri.parse(treeUriStr)
+                val rootDoc = DocumentFile.fromTreeUri(this@MainActivity, rootUri) ?: return false
+                val entries = JSONArray(entriesJson)
+
+                for (i in 0 until entries.length()) {
+                  val item = entries.getJSONObject(i)
+                  val relPath = item.optString("relPath", "")
+                  val base64Data = item.optString("base64Data", "")
+                  val mimeType = item.optString("mimeType", "application/octet-stream")
+                  if (relPath.isBlank()) continue
+
+                  val parts = relPath.split("/").filter { it.isNotBlank() }
+                  if (parts.isEmpty()) continue
+
+                  var currentDir = rootDoc
+                  for (pIndex in 0 until parts.size - 1) {
+                    val folderName = parts[pIndex]
+                    currentDir = currentDir.findFile(folderName)
+                      ?: currentDir.createDirectory(folderName)
+                      ?: return false
+                  }
+
+                  val fileName = parts.last()
+                  currentDir.findFile(fileName)?.delete()
+                  val created = currentDir.createFile(mimeType, fileName) ?: return false
+                  val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                  contentResolver.openOutputStream(created.uri)?.use { out ->
+                    out.write(bytes)
+                    out.flush()
+                  } ?: return false
+                }
+                return true
+              }
+
+              @JavascriptInterface
+              fun readBackupTree(treeUriStr: String): String {
+                val rootUri = Uri.parse(treeUriStr)
+                val rootDoc = DocumentFile.fromTreeUri(this@MainActivity, rootUri)
+                val filesObj = JSONObject()
+                if (rootDoc != null && rootDoc.exists()) {
+                  collectFilesRecursive(rootDoc, "", filesObj)
+                }
+                return JSONObject().apply {
+                  put("files", filesObj)
+                }.toString()
+              }
+
+              private fun collectFilesRecursive(dir: DocumentFile, prefix: String, outFiles: JSONObject) {
+                for (child in dir.listFiles()) {
+                  val childName = child.name ?: continue
+                  val rel = if (prefix.isEmpty()) childName else "$prefix/$childName"
+                  if (child.isDirectory) {
+                    collectFilesRecursive(child, rel, outFiles)
+                  } else if (child.isFile) {
+                    contentResolver.openInputStream(child.uri)?.use { input ->
+                      val bytes = input.readBytes()
+                      outFiles.put(rel, Base64.encodeToString(bytes, Base64.NO_WRAP))
+                    }
+                  }
+                }
+              }
+            }
+          }
+          EOF
+
+          python3 - << 'PY'
+          from pathlib import Path
+
+          gradle_path = Path("android/app/build.gradle")
+          if gradle_path.exists():
+              text = gradle_path.read_text(encoding="utf-8")
+              dep = 'implementation "androidx.documentfile:documentfile:1.0.1"'
+              if dep not in text:
+                  target = "dependencies {"
+                  if target in text:
+                      text = text.replace(target, f"{target}\n    {dep}", 1)
+                      gradle_path.write_text(text, encoding="utf-8")
+          PY
+
+      - name: Sync & Build Signed APK + AAB
+        run: |
+          if npm run | grep -q "sync"; then
+            npm run sync
+          else
+            npx cap sync android
+          fi
           cd android
           chmod +x gradlew
           ./gradlew assembleRelease bundleRelease \
-            -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/release-keystore.jks \
-            -Pandroid.injected.signing.store.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }} \
-            -Pandroid.injected.signing.key.alias=${{ secrets.ANDROID_KEY_ALIAS }} \
-            -Pandroid.injected.signing.key.password=${{ secrets.ANDROID_KEY_PASSWORD }}
+            -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/release-keystore.jks" \
+            -Pandroid.injected.signing.store.password="${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" \
+            -Pandroid.injected.signing.key.alias="${{ secrets.ANDROID_KEY_ALIAS }}" \
+            -Pandroid.injected.signing.key.password="${{ secrets.ANDROID_KEY_PASSWORD }}"
 
       - name: Upload Signed StoryWeaver APK & AAB
         uses: actions/upload-artifact@v4
         with:
           name: StoryWeaver-Signed-Builds
+          if-no-files-found: error
           path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/app-release.aab
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
