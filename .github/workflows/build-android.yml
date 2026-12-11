@@ -1,4 +1,4 @@
-name: Build StoryWeaver APK & AAB
+name: Build Signed StoryWeaver APK & AAB
 
 on:
   push:
@@ -26,7 +26,11 @@ jobs:
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Install Dependencies & Build Android APK + AAB
+      - name: Decode Keystore File
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > release-keystore.jks
+
+      - name: Install Dependencies & Build Signed APK + AAB
         run: |
           npm install
           npx cap add android
@@ -36,12 +40,16 @@ jobs:
           npm run sync
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug bundleRelease
+          ./gradlew assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/release-keystore.jks \
+            -Pandroid.injected.signing.store.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }} \
+            -Pandroid.injected.signing.key.alias=${{ secrets.ANDROID_KEY_ALIAS }} \
+            -Pandroid.injected.signing.key.password=${{ secrets.ANDROID_KEY_PASSWORD }}
 
-      - name: Upload StoryWeaver APK & AAB
+      - name: Upload Signed StoryWeaver APK & AAB
         uses: actions/upload-artifact@v4
         with:
-          name: StoryWeaver-Android-Builds
+          name: StoryWeaver-Signed-Builds
           path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/bundle/release/app-release.aab
