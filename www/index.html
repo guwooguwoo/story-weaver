@@ -247,7 +247,7 @@
                             <div class="min-w-0">
                                 <div class="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                                     <i class="ph-bold ph-folder-lock text-sm shrink-0"></i>
-                                    <span class="truncate">안드로이드 공용 폴더 트리 자동 백업</span>
+                                    <span class="truncate">기기 내 폴더 트리 백업</span>
                                 </div>
                                 <div id="auto-backup-status-text" class="text-[11px] text-emerald-700/80 dark:text-emerald-400/80 truncate mt-0.5">
                                     저장 경로: Documents/StoryWeaver/프로젝트명/
@@ -268,6 +268,7 @@
                                 <span>폴더에서 복원</span>
                             </button>
                         </div>
+                        <input type="file" id="web-folder-restore-input" webkitdirectory directory multiple onchange="BackupManager.importFromWebDirectoryFiles(event)" class="hidden">
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
@@ -620,7 +621,7 @@
                     <i class="ph-bold ph-x text-sm"></i>
                 </button>
             </div>
-                    <div id="custom-dropdown-list" class="p-2 overflow-y-auto flex-1 space-y-1"></div>
+            <div id="custom-dropdown-list" class="p-2 overflow-y-auto flex-1 space-y-1"></div>
         </div>
     </div>
 
@@ -874,7 +875,6 @@
                 const lineHeight = parseFloat(style.lineHeight) || 22;
                 const paddingTop = parseFloat(style.paddingTop) || 16;
 
-                // 현재 커서 위치까지의 대략적 줄 수 계산
                 const selStart = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
                 const textBeforeCursor = ta.value.slice(0, selStart);
                 const approxCols = Math.max(18, Math.floor((ta.clientWidth - 32) / 9));
@@ -1274,7 +1274,6 @@
                 }, { signal });
                 canvas.addEventListener('pointercancel', () => { picking = false; }, { signal });
 
-                // 명도 슬라이더 조절 이벤트
                 lightSlider.addEventListener('input', (e) => {
                     currentLight = Number(e.target.value);
                     lightValLabel.textContent = `${currentLight}%`;
@@ -2225,7 +2224,7 @@
 
             getBackupFolderConfig() {
                 const cfg = ThemeManager.settings?.backupFolder || {};
-                const validDirs = ['DOCUMENTS', 'EXTERNAL_STORAGE'];
+                const validDirs = ['DOCUMENTS', 'EXTERNAL_STORAGE', 'OPFS'];
                 const directory = validDirs.includes(cfg.directory) ? cfg.directory : 'DOCUMENTS';
                 const cleanSub = String(cfg.subPath ?? 'StoryWeaver').replace(/^\/+|\/+$/g, '').trim();
                 return {
@@ -2237,11 +2236,17 @@
 
             getFormattedBackupPath() {
                 const cfg = this.getBackupFolderConfig();
+                if (this.webDirHandle) {
+                    return `기기 로컬 폴더 (${this.webDirHandle.name})`;
+                }
+                if (cfg.directory === 'OPFS') {
+                    return cfg.subPath ? `앱 내부 저장소(OPFS)/${cfg.subPath}` : '앱 내부 저장소(OPFS)';
+                }
                 const rootNames = {
-                    DOCUMENTS: '내 파일 > Documents',
-                    EXTERNAL_STORAGE: '내 파일 > 내부 저장소'
+                    DOCUMENTS: 'Documents',
+                    EXTERNAL_STORAGE: '내부 저장소'
                 };
-                const base = cfg.customLabel || rootNames[cfg.directory] || '내 파일 > Documents';
+                const base = cfg.customLabel || rootNames[cfg.directory] || 'Documents';
                 return cfg.subPath ? `${base}/${cfg.subPath}` : base;
             },
 
@@ -2270,144 +2275,28 @@
 
             openBackupFolderModal() {
                 const cfg = this.getBackupFolderConfig();
-
-                PickerModal.open('안드로이드 백업 저장폴더 설정', `
-                    <div class="space-y-4">
-                        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                            안드로이드 기기의 <strong>내 파일</strong>에서 바로 열어볼 수 있도록 각 프로젝트 이름의 폴더와 하위 폴더·노트(<code>.md</code>)·이미지(<code>images/</code>) 구조를 그대로 저장합니다.
-                        </p>
-
-                        <div class="space-y-2">
-                            <label class="block text-xs font-semibold text-slate-500">안드로이드 저장 위치 선택</label>
-                            <div class="grid grid-cols-1 gap-2">
-                                <button type="button" onclick="BackupManager.selectAndroidPreset('DOCUMENTS', 'StoryWeaver')"
-                                        class="p-3 rounded-xl border ${cfg.directory === 'DOCUMENTS' && cfg.subPath === 'StoryWeaver' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'} text-left flex items-center justify-between gap-2 transition">
-                                    <div class="min-w-0">
-                                        <div class="text-xs font-bold text-slate-800 dark:text-slate-100">내 파일 &gt; Documents &gt; StoryWeaver (권장)</div>
-                                        <div class="text-[11px] text-slate-400 truncate">안드로이드 11 이상에서도 권한 오류 없이 안정적 동기화</div>
-                                    </div>
-                                    <i class="ph-bold ph-check-circle text-emerald-500 text-base shrink-0 ${cfg.directory === 'DOCUMENTS' && cfg.subPath === 'StoryWeaver' ? '' : 'opacity-20'}"></i>
-                                </button>
-
-                                <button type="button" onclick="BackupManager.selectAndroidPreset('EXTERNAL_STORAGE', 'StoryWeaver')"
-                                        class="p-3 rounded-xl border ${cfg.directory === 'EXTERNAL_STORAGE' && cfg.subPath === 'StoryWeaver' ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'} text-left flex items-center justify-between gap-2 transition">
-                                    <div class="min-w-0">
-                                        <div class="text-xs font-bold text-slate-800 dark:text-slate-100">내 파일 &gt; 내부 저장소 &gt; StoryWeaver</div>
-                                        <div class="text-[11px] text-slate-400 truncate">내부 저장소 최상위 루트에 폴더 생성</div>
-                                    </div>
-                                    <i class="ph-bold ph-check-circle text-emerald-500 text-base shrink-0 ${cfg.directory === 'EXTERNAL_STORAGE' && cfg.subPath === 'StoryWeaver' ? '' : 'opacity-20'}"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="space-y-3 pt-1 border-t border-slate-100 dark:border-slate-800">
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-500 mb-1">상위 루트 선택</label>
-                                <select id="backup-cfg-directory" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
-                                    <option value="DOCUMENTS" ${cfg.directory === 'DOCUMENTS' ? 'selected' : ''}>내 파일 &gt; Documents (내 문서)</option>
-                                    <option value="EXTERNAL_STORAGE" ${cfg.directory === 'EXTERNAL_STORAGE' ? 'selected' : ''}>내 파일 &gt; 내부 저장소 최상위</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-semibold text-slate-500 mb-1">하위 백업 폴더 경로 (직접 입력 가능)</label>
-                                <input type="text" id="backup-cfg-subpath" value="${AssetManager.escapeHtml(cfg.subPath)}"
-                                       placeholder="예: StoryWeaver 또는 소설백업/StoryWeaver"
-                                       class="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                                <p class="text-[11px] text-slate-400 mt-1">비워두면 선택한 루트 바로 아래에 각 프로젝트 폴더들이 생성됩니다.</p>
-                            </div>
-                        </div>
-
-                        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                            <button type="button" onclick="PickerModal.close()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">취소</button>
-                            <button type="button" onclick="BackupManager.saveBackupFolderConfig()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">저장 및 폴더 생성</button>
-                        </div>
-                    </div>
-                `);
-            },
-
-            selectAndroidPreset(directory, subPath) {
-                const dirEl = document.getElementById('backup-cfg-directory');
-                const subEl = document.getElementById('backup-cfg-subpath');
-                if (dirEl) dirEl.value = directory;
-                if (subEl) subEl.value = subPath;
-                this.saveBackupFolderConfig();
-            },
-
-            async saveBackupFolderConfig() {
-                const dirEl = document.getElementById('backup-cfg-directory');
-                const subEl = document.getElementById('backup-cfg-subpath');
-                const directory = dirEl ? dirEl.value : 'DOCUMENTS';
-                const rawSub = subEl ? subEl.value : 'StoryWeaver';
-                const cleanSub = rawSub
-                    .split('/')
-                    .map(seg => seg.trim() ? this.sanitizePathSegment(seg, '') : '')
-                    .filter(Boolean)
-                    .join('/');
-
-                ThemeManager.settings.backupFolder = {
-                    directory,
-                    subPath: cleanSub,
-                    customLabel: ''
-                };
-                await StoryWeaverDB.put('settings', ThemeManager.settings);
-                const statusEl = document.getElementById('auto-backup-status-text');
-                if (statusEl) delete statusEl.dataset.syncedOnce;
-                this.syncBackupFolderUI();
-                PickerModal.close();
-
-                await this.requestAndroidStoragePermission();
-                await this.runAutoBackupNow(true);
-            },
-
-            getFormattedBackupPath() {
-                const cfg = this.getBackupFolderConfig();
-                if (this.webDirHandle) {
-                    return `웹표준 로컬 폴더 (${this.webDirHandle.name})`;
-                }
-                if (cfg.directory === 'OPFS') {
-                    return cfg.subPath ? `브라우저 전용 저장소(OPFS)/${cfg.subPath}` : '브라우저 전용 저장소(OPFS)';
-                }
-                const rootNames = {
-                    DOCUMENTS: 'Documents',
-                    EXTERNAL_STORAGE: '내부 저장소'
-                };
-                const base = cfg.customLabel || rootNames[cfg.directory] || 'Documents';
-                return cfg.subPath ? `${base}/${cfg.subPath}` : base;
-            },
-
-            syncBackupFolderUI() {
-                const pathLabel = this.getFormattedBackupPath();
-                const inlineEl = document.getElementById('auto-backup-root-inline');
-                const statusEl = document.getElementById('auto-backup-status-text');
-                if (inlineEl) inlineEl.textContent = pathLabel;
-                if (statusEl && !statusEl.dataset.syncedOnce) {
-                    statusEl.textContent = `저장 경로: ${pathLabel}/프로젝트명/`;
-                }
-            },
-
-            openBackupFolderModal() {
-                const cfg = this.getBackupFolderConfig();
                 const supportsWebPicker = typeof window.showDirectoryPicker === 'function';
                 const supportsOPFS = !!(navigator.storage && typeof navigator.storage.getDirectory === 'function');
                 const isInIframe = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
+                const isNativeAndroid = !!(window.Capacitor?.isNativePlatform && window.Capacitor.isNativePlatform());
 
-                PickerModal.open('웹표준 백업 저장폴더 설정', `
+                PickerModal.open('기기 내부 저장폴더 설정', `
                     <div class="space-y-4">
                         <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                            W3C File System Access API 및 OPFS 웹표준을 사용하여 각 프로젝트 이름의 폴더와 하위 계층(<strong>마크다운 노트 .md, 타임라인·관계도·지도 .json, 이미지 images/</strong>)을 기기 폴더에 직접 동기화합니다.
+                            각 프로젝트 이름의 폴더와 하위 계층(<strong>마크다운 노트 .md, 타임라인·관계도·지도 .json, 이미지 images/</strong>)을 기기 폴더에 직접 백업·동기화합니다.
                         </p>
 
                         <div class="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/70 space-y-2.5">
                             <div class="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
-                                <i class="ph-bold ph-browser"></i>
-                                <span>웹표준 기기 로컬 폴더 선택</span>
+                                <i class="ph-bold ph-folder-notch-open"></i>
+                                <span>기기 내 저장폴더 연결</span>
                             </div>
-                            <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                                현재 연결: <strong>${this.webDirHandle ? AssetManager.escapeHtml(this.webDirHandle.name) : '미연결 (폴더를 선택하세요)'}</strong>
+                            <div class="text-[11px] text-slate-600 dark:text-slate-300">
+                                현재 연결: <strong>${this.webDirHandle ? AssetManager.escapeHtml(this.webDirHandle.name) : AssetManager.escapeHtml(this.getFormattedBackupPath())}</strong>
                             </div>
                             <div class="flex flex-col sm:flex-row gap-2">
                                 <button type="button" onclick="BackupManager.pickWebDirectory()"
-                                        class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                                        class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition">
                                     <i class="ph-bold ph-folder-notch-plus"></i>
                                     <span>기기 내 저장폴더 선택</span>
                                 </button>
@@ -2418,11 +2307,13 @@
                                     </button>
                                 ` : ''}
                             </div>
-                            ${(!supportsWebPicker || isInIframe) ? `
+                            ${(!supportsWebPicker || isInIframe || isNativeAndroid) ? `
                                 <div class="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/40 px-2.5 py-2 rounded-lg leading-relaxed">
-                                    ${isInIframe
-                                        ? '※ 현재 미리보기(iframe) 창에서는 브라우저 보안 정책상 시스템 폴더 선택 창이 차단됩니다. 새 탭에서 단독 실행하거나 아래 저장 위치(Documents / OPFS)를 사용해 주세요.'
-                                        : '※ 현재 환경(안드로이드 앱/일부 모바일 브라우저)은 실시간 폴더 쓰기 API(showDirectoryPicker)를 지원하지 않습니다. 아래 저장 위치 설정을 사용하거나 폴더 복원용 선택기를 이용해 주세요.'}
+                                    ${isNativeAndroid
+                                        ? '※ 안드로이드 앱에서는 OS 보안 정책상 시스템 폴더 피커 대신 아래 선택한 공용 폴더(내 파일 > Documents 또는 내부 저장소)에 자동으로 직접 저장됩니다.'
+                                        : isInIframe
+                                            ? '※ 미리보기(iframe) 창에서는 브라우저 보안상 시스템 폴더 창이 제한되어, 버튼 클릭 시 브라우저 내부 저장소(OPFS)로 자동 연결됩니다.'
+                                            : '※ 현재 모바일 브라우저는 실시간 폴더 쓰기 창을 지원하지 않아, 버튼 클릭 시 브라우저 저장소(OPFS)로 자동 연결되거나 ZIP 백업을 사용할 수 있습니다.'}
                                 </div>
                             ` : ''}
                         </div>
@@ -2431,9 +2322,9 @@
                             <div>
                                 <label class="block text-xs font-semibold text-slate-500 mb-1">기본 저장 위치</label>
                                 <select id="backup-cfg-directory" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
-                                    ${supportsOPFS ? `<option value="OPFS" ${cfg.directory === 'OPFS' ? 'selected' : ''}>웹표준 Origin Private File System (OPFS 내부 트리)</option>` : ''}
-                                    <option value="DOCUMENTS" ${cfg.directory === 'DOCUMENTS' ? 'selected' : ''}>Documents (내 문서 공용 폴더 - 권장)</option>
-                                    <option value="EXTERNAL_STORAGE" ${cfg.directory === 'EXTERNAL_STORAGE' ? 'selected' : ''}>내부 저장소 최상위 (Android 공용 루트)</option>
+                                    <option value="DOCUMENTS" ${cfg.directory === 'DOCUMENTS' ? 'selected' : ''}>내 파일 &gt; Documents (내 문서 공용 폴더 - 권장)</option>
+                                    <option value="EXTERNAL_STORAGE" ${cfg.directory === 'EXTERNAL_STORAGE' ? 'selected' : ''}>내 파일 &gt; 내부 저장소 최상위 (Android 공용 루트)</option>
+                                    ${supportsOPFS ? `<option value="OPFS" ${cfg.directory === 'OPFS' ? 'selected' : ''}>브라우저 전용 저장소 (OPFS 내부 트리)</option>` : ''}
                                 </select>
                             </div>
                             <div>
@@ -2447,7 +2338,7 @@
 
                         <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                             <button type="button" onclick="PickerModal.close()" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">취소</button>
-                            <button type="button" onclick="BackupManager.saveBackupFolderConfig()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">설정 저장</button>
+                            <button type="button" onclick="BackupManager.saveBackupFolderConfig()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">설정 저장 및 백업</button>
                         </div>
                     </div>
                 `);
@@ -2456,13 +2347,32 @@
             async pickWebDirectory() {
                 const isInIframe = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
                 const supportsOPFS = !!(navigator.storage && typeof navigator.storage.getDirectory === 'function');
+                const isNativeAndroid = !!(window.Capacitor?.isNativePlatform && window.Capacitor.isNativePlatform());
 
-                // 미리보기(iframe)나 showDirectoryPicker 미지원(안드로이드 웹뷰 등) 환경 처리
+                if (isNativeAndroid) {
+                    const currentSub = document.getElementById('backup-cfg-subpath')?.value?.trim() || this.getBackupFolderConfig().subPath || 'StoryWeaver';
+                    const currentDir = document.getElementById('backup-cfg-directory')?.value || 'DOCUMENTS';
+                    ThemeManager.settings.backupFolder = {
+                        directory: currentDir === 'OPFS' ? 'DOCUMENTS' : currentDir,
+                        subPath: currentSub,
+                        customLabel: ''
+                    };
+                    await StoryWeaverDB.put('settings', ThemeManager.settings);
+                    const statusEl = document.getElementById('auto-backup-status-text');
+                    if (statusEl) delete statusEl.dataset.syncedOnce;
+                    this.syncBackupFolderUI();
+                    PickerModal.close();
+                    await this.requestAndroidStoragePermission();
+                    await this.runAutoBackupNow(true);
+                    return;
+                }
+
                 if (typeof window.showDirectoryPicker !== 'function' || isInIframe) {
                     if (supportsOPFS) {
+                        const currentSub = document.getElementById('backup-cfg-subpath')?.value?.trim() || this.getBackupFolderConfig().subPath || 'StoryWeaver';
                         ThemeManager.settings.backupFolder = {
                             directory: 'OPFS',
-                            subPath: this.getBackupFolderConfig().subPath || 'StoryWeaver',
+                            subPath: currentSub,
                             customLabel: ''
                         };
                         await StoryWeaverDB.put('settings', ThemeManager.settings);
@@ -2470,14 +2380,10 @@
                         if (statusEl) delete statusEl.dataset.syncedOnce;
                         this.syncBackupFolderUI();
                         PickerModal.close();
-                        UI.toast(
-                            isInIframe
-                                ? '미리보기 창에서는 기기 폴더 팝업이 제한되어 브라우저 저장소(OPFS)로 자동 연결되었습니다.'
-                                : '이 기기 환경에서는 브라우저 저장소(OPFS)가 기본 폴더로 자동 연결되었습니다.',
-                            'success'
-                        );
+                        await this.runAutoBackupNow(true);
                     } else {
-                        UI.toast('이 환경에서는 직접 폴더 선택 창이 지원되지 않습니다. 아래 기본 저장 위치 설정을 이용해 주세요.', 'error');
+                        PickerModal.close();
+                        UI.toast('이 브라우저는 폴더 선택을 지원하지 않습니다. [ZIP 전체 백업]을 이용해 주세요.', 'error');
                     }
                     return;
                 }
@@ -2486,9 +2392,11 @@
                     const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
                     this.webDirHandle = handle;
                     await this.saveDirHandleToIndexedDB(handle);
+                    const statusEl = document.getElementById('auto-backup-status-text');
+                    if (statusEl) delete statusEl.dataset.syncedOnce;
                     this.syncBackupFolderUI();
                     PickerModal.close();
-                    UI.toast(`'${handle.name}' 폴더가 웹표준 백업 저장소로 연결되었습니다.`, 'success');
+                    await this.runAutoBackupNow(true);
                 } catch (err) {
                     if (err && err.name === 'SecurityError') {
                         if (supportsOPFS) {
@@ -2500,7 +2408,7 @@
                             await StoryWeaverDB.put('settings', ThemeManager.settings);
                             this.syncBackupFolderUI();
                             PickerModal.close();
-                            UI.toast('보안 정책으로 시스템 창이 차단되어 브라우저 저장소(OPFS)로 대체 연결되었습니다.', 'success');
+                            await this.runAutoBackupNow(true);
                         } else {
                             UI.toast('보안 정책으로 폴더 선택 창이 차단되었습니다. 아래 기본 저장 위치를 사용해 주세요.', 'error');
                         }
@@ -2517,7 +2425,7 @@
                 if (statusEl) delete statusEl.dataset.syncedOnce;
                 this.syncBackupFolderUI();
                 PickerModal.close();
-                UI.toast('웹표준 로컬 폴더 연결이 해제되었습니다.');
+                UI.toast('기기 로컬 폴더 연결이 해제되었습니다.');
             },
 
             async saveBackupFolderConfig() {
@@ -2541,7 +2449,7 @@
                 if (statusEl) delete statusEl.dataset.syncedOnce;
                 this.syncBackupFolderUI();
                 PickerModal.close();
-                UI.toast(`백업 폴더가 '${this.getFormattedBackupPath()}'(으)로 설정되었습니다.`, 'success');
+                await this.runAutoBackupNow(true);
             },
 
             scheduleAutoBackup() {
@@ -2667,106 +2575,160 @@
                 if (this.isAutoBackingUp) return;
                 const Filesystem = window.Capacitor?.Plugins?.Filesystem;
                 const cfg = this.getBackupFolderConfig();
-
-                if (!Filesystem) {
-                    if (showToast) {
-                        UI.toast('현재 웹 미리보기 환경입니다. 안드로이드 APK에서 실행 시 내 파일 공용 폴더에 직접 저장됩니다.', 'info');
-                    }
-                    return;
-                }
+                const supportsOPFS = !!(navigator.storage && typeof navigator.storage.getDirectory === 'function');
 
                 this.isAutoBackingUp = true;
                 try {
-                    if (showToast) {
-                        await this.requestAndroidStoragePermission();
-                    }
-
-                    const targetDir = cfg.directory || 'DOCUMENTS';
-                    const baseSubPath = cfg.subPath || '';
-
-                    if (baseSubPath) {
-                        await Filesystem.mkdir({
-                            path: baseSubPath,
-                            directory: targetDir,
-                            recursive: true
-                        }).catch(() => {});
-                    }
-
                     const settings = await StoryWeaverDB.getAll('settings');
                     const projects = await StoryWeaverDB.getAll('projects');
                     const nodes = await StoryWeaverDB.getAll('nodes');
                     const rawAssets = await StoryWeaverDB.getAll('assets');
 
-                    const usedRootNames = new Set();
+                    if (this.webDirHandle) {
+                        const granted = await this.ensureWebDirPermission(this.webDirHandle, 'readwrite');
+                        if (!granted) {
+                            if (showToast) UI.toast('선택한 폴더의 쓰기 권한이 허용되지 않았습니다.', 'error');
+                            return;
+                        }
+                        const usedRootNames = new Set();
+                        for (const proj of projects) {
+                            const uniqueProjTitle = this.uniqueSegmentName(usedRootNames, this.sanitizePathSegment(proj.title, '프로젝트'));
+                            const projClone = { ...proj, title: uniqueProjTitle };
+                            const projNodes = nodes.filter(n => n.projectId === proj.id);
+                            const projAssets = rawAssets.filter(a => a.projectId === proj.id);
+                            const { desiredFiles } = await this.buildProjectTreeSnapshot(projClone, projNodes, projAssets, settings, '');
+                            await this.writeSnapshotToWebDirectory(this.webDirHandle, desiredFiles);
+                        }
+                        const stamp = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        const statusEl = document.getElementById('auto-backup-status-text');
+                        if (statusEl) {
+                            statusEl.dataset.syncedOnce = 'true';
+                            statusEl.textContent = `최근 백업 완료 (${stamp}) • ${this.webDirHandle.name}/`;
+                        }
+                        if (showToast) {
+                            UI.toast(`'${this.webDirHandle.name}' 폴더에 백업 완료 (${projects.length}개 프로젝트)`, 'success');
+                        }
+                        return;
+                    }
 
-                    for (const proj of projects) {
-                        const uniqueProjTitle = this.uniqueSegmentName(usedRootNames, this.sanitizePathSegment(proj.title, '프로젝트'));
-                        const projClone = { ...proj, title: uniqueProjTitle };
-                        const projNodes = nodes.filter(n => n.projectId === proj.id);
-                        const projAssets = rawAssets.filter(a => a.projectId === proj.id);
+                    if (Filesystem) {
+                        if (showToast) {
+                            await this.requestAndroidStoragePermission();
+                        }
 
-                        const { projRootPath, desiredDirs, desiredFiles } = await this.buildProjectTreeSnapshot(
-                            projClone,
-                            projNodes,
-                            projAssets,
-                            settings,
-                            baseSubPath
-                        );
+                        const targetDir = cfg.directory === 'EXTERNAL_STORAGE' ? 'EXTERNAL_STORAGE' : 'DOCUMENTS';
+                        const baseSubPath = cfg.subPath || '';
 
-                        // 해당 프로젝트 폴더 내부에서 삭제/이름 변경된 항목만 정리
-                        const cleanStaleEntries = async (dirPath) => {
-                            try {
-                                const listing = await Filesystem.readdir({ path: dirPath, directory: targetDir });
-                                for (const entry of (listing.files || [])) {
-                                    const name = typeof entry === 'string' ? entry : entry.name;
-                                    const type = typeof entry === 'string' ? null : entry.type;
-                                    const fullPath = `${dirPath}/${name}`;
-                                    if (type === 'directory') {
-                                        await cleanStaleEntries(fullPath);
-                                        if (!desiredDirs.has(fullPath)) {
-                                            await Filesystem.rmdir({ path: fullPath, directory: targetDir, recursive: true }).catch(() => {});
-                                        }
-                                    } else {
-                                        if (!desiredFiles.has(fullPath)) {
-                                            await Filesystem.deleteFile({ path: fullPath, directory: targetDir }).catch(() => {});
-                                        }
-                                    }
-                                }
-                            } catch (_) {}
-                        };
-                        await cleanStaleEntries(projRootPath);
-
-                        // 프로젝트 폴더 및 하위 파일 기록
-                        for (const [filePath, spec] of desiredFiles.entries()) {
-                            let base64Data = '';
-                            if (spec.kind === 'text') {
-                                base64Data = this.utf8ToBase64(spec.content);
-                            } else if (spec.kind === 'blob' && spec.blob) {
-                                const dataUrl = await this.blobToBase64(spec.blob);
-                                base64Data = dataUrl.split(',')[1] || '';
-                            }
-                            await Filesystem.writeFile({
-                                path: filePath,
-                                data: base64Data,
+                        if (baseSubPath) {
+                            await Filesystem.mkdir({
+                                path: baseSubPath,
                                 directory: targetDir,
                                 recursive: true
-                            });
+                            }).catch(() => {});
                         }
+
+                        const usedRootNames = new Set();
+
+                        for (const proj of projects) {
+                            const uniqueProjTitle = this.uniqueSegmentName(usedRootNames, this.sanitizePathSegment(proj.title, '프로젝트'));
+                            const projClone = { ...proj, title: uniqueProjTitle };
+                            const projNodes = nodes.filter(n => n.projectId === proj.id);
+                            const projAssets = rawAssets.filter(a => a.projectId === proj.id);
+
+                            const { projRootPath, desiredDirs, desiredFiles } = await this.buildProjectTreeSnapshot(
+                                projClone,
+                                projNodes,
+                                projAssets,
+                                settings,
+                                baseSubPath
+                            );
+
+                            const cleanStaleEntries = async (dirPath) => {
+                                try {
+                                    const listing = await Filesystem.readdir({ path: dirPath, directory: targetDir });
+                                    for (const entry of (listing.files || [])) {
+                                        const name = typeof entry === 'string' ? entry : entry.name;
+                                        const type = typeof entry === 'string' ? null : entry.type;
+                                        const fullPath = `${dirPath}/${name}`;
+                                        if (type === 'directory') {
+                                            await cleanStaleEntries(fullPath);
+                                            if (!desiredDirs.has(fullPath)) {
+                                                await Filesystem.rmdir({ path: fullPath, directory: targetDir, recursive: true }).catch(() => {});
+                                            }
+                                        } else {
+                                            if (!desiredFiles.has(fullPath)) {
+                                                await Filesystem.deleteFile({ path: fullPath, directory: targetDir }).catch(() => {});
+                                            }
+                                        }
+                                    }
+                                } catch (_) {}
+                            };
+                            await cleanStaleEntries(projRootPath);
+
+                            for (const [filePath, spec] of desiredFiles.entries()) {
+                                let base64Data = '';
+                                if (spec.kind === 'text') {
+                                    base64Data = this.utf8ToBase64(spec.content);
+                                } else if (spec.kind === 'blob' && spec.blob) {
+                                    const dataUrl = await this.blobToBase64(spec.blob);
+                                    base64Data = dataUrl.split(',')[1] || '';
+                                }
+                                await Filesystem.writeFile({
+                                    path: filePath,
+                                    data: base64Data,
+                                    directory: targetDir,
+                                    recursive: true
+                                });
+                            }
+                        }
+
+                        const stamp = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        const statusEl = document.getElementById('auto-backup-status-text');
+                        if (statusEl) {
+                            statusEl.dataset.syncedOnce = 'true';
+                            statusEl.textContent = `최근 백업 완료 (${stamp}) • ${this.getFormattedBackupPath()}/`;
+                        }
+                        if (showToast) {
+                            UI.toast(`${this.getFormattedBackupPath()} 폴더에 백업 완료 (${projects.length}개 프로젝트)`, 'success');
+                        }
+                        return;
                     }
 
-                    const stamp = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                    const statusEl = document.getElementById('auto-backup-status-text');
-                    if (statusEl) {
-                        statusEl.dataset.syncedOnce = 'true';
-                        statusEl.textContent = `최근 백업 완료 (${stamp}) • ${this.getFormattedBackupPath()}/`;
+                    if (supportsOPFS) {
+                        const opfsRoot = await navigator.storage.getDirectory();
+                        const subParts = (cfg.subPath || 'StoryWeaver').split('/').filter(Boolean);
+                        let targetRoot = opfsRoot;
+                        for (const p of subParts) {
+                            targetRoot = await targetRoot.getDirectoryHandle(p, { create: true });
+                        }
+                        const usedRootNames = new Set();
+                        for (const proj of projects) {
+                            const uniqueProjTitle = this.uniqueSegmentName(usedRootNames, this.sanitizePathSegment(proj.title, '프로젝트'));
+                            const projClone = { ...proj, title: uniqueProjTitle };
+                            const projNodes = nodes.filter(n => n.projectId === proj.id);
+                            const projAssets = rawAssets.filter(a => a.projectId === proj.id);
+                            const { desiredFiles } = await this.buildProjectTreeSnapshot(projClone, projNodes, projAssets, settings, '');
+                            await this.writeSnapshotToWebDirectory(targetRoot, desiredFiles);
+                        }
+                        const stamp = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        const statusEl = document.getElementById('auto-backup-status-text');
+                        if (statusEl) {
+                            statusEl.dataset.syncedOnce = 'true';
+                            statusEl.textContent = `최근 내부 백업 완료 (${stamp}) • ${this.getFormattedBackupPath()}/`;
+                        }
+                        if (showToast) {
+                            UI.toast(`브라우저 저장소(OPFS) 폴더 트리에 백업 완료 (${projects.length}개 프로젝트)`, 'success');
+                        }
+                        return;
                     }
+
                     if (showToast) {
-                        UI.toast(`${this.getFormattedBackupPath()} 폴더에 백업 완료 (${projects.length}개 프로젝트)`, 'success');
+                        UI.toast('이 환경에서는 자동 폴더 쓰기가 지원되지 않습니다. [ZIP 전체 백업]을 이용해 주세요.', 'info');
                     }
                 } catch (err) {
-                    console.warn('Android AutoBackup tree sync failed:', err);
+                    console.warn('AutoBackup tree sync failed:', err);
                     if (showToast) {
-                        UI.toast('저장소 권한이 없거나 경로에 쓸 수 없습니다. [저장폴더 설정]에서 Documents를 선택해 주세요.', 'error');
+                        UI.toast('백업 중 오류가 발생했습니다: ' + (err.message || '권한 확인 필요'), 'error');
                     }
                 } finally {
                     this.isAutoBackingUp = false;
@@ -2776,32 +2738,20 @@
             async readAutoBackupFolderTree() {
                 const Filesystem = window.Capacitor?.Plugins?.Filesystem;
                 const cfg = this.getBackupFolderConfig();
+                const supportsOPFS = !!(navigator.storage && typeof navigator.storage.getDirectory === 'function');
 
-                if (!Filesystem) {
-                    return null;
-                }
-
-                try {
-                    const targetDir = cfg.directory || 'DOCUMENTS';
-                    const baseSubPath = cfg.subPath || '';
-                    const listing = await Filesystem.readdir({ path: baseSubPath, directory: targetDir });
+                const readFromWebDir = async (baseDirHandle) => {
                     const projects = [];
                     const nodes = [];
                     const assets = [];
                     let settings = [];
 
-                    for (const entry of (listing.files || [])) {
-                        const name = typeof entry === 'string' ? entry : entry.name;
-                        const type = typeof entry === 'string' ? null : entry.type;
-                        if (type && type !== 'directory') continue;
-                        if (name.startsWith('.')) continue;
-
-                        const projRootPath = baseSubPath ? `${baseSubPath}/${name}` : name;
-                        const metaPath = `${projRootPath}/${this.projectMetaFileName}`;
+                    for await (const [name, entry] of baseDirHandle.entries()) {
+                        if (entry.kind !== 'directory' || name.startsWith('.')) continue;
                         try {
-                            const res = await Filesystem.readFile({ path: metaPath, directory: targetDir });
-                            const metaText = this.base64ToUtf8(res.data);
-                            const meta = JSON.parse(metaText);
+                            const metaHandle = await entry.getFileHandle(this.projectMetaFileName);
+                            const metaFile = await metaHandle.getFile();
+                            const meta = JSON.parse(await metaFile.text());
                             if (meta && meta.app === 'StoryWeaver' && meta.project) {
                                 if (!settings.length && Array.isArray(meta.settings)) settings = meta.settings;
                                 projects.push(meta.project);
@@ -2811,8 +2761,10 @@
                                     let blob = null;
                                     if (a.relPath) {
                                         try {
-                                            const imgRes = await Filesystem.readFile({ path: a.relPath, directory: targetDir });
-                                            blob = this.base64ToBlob(`data:${a.mimeType || 'image/png'};base64,${imgRes.data}`, a.mimeType);
+                                            const imgName = a.relPath.split('/').pop();
+                                            const imgDir = await entry.getDirectoryHandle('images');
+                                            const imgHandle = await imgDir.getFileHandle(imgName);
+                                            blob = await imgHandle.getFile();
                                         } catch (_) {}
                                     }
                                     assets.push({ ...a, blob });
@@ -2820,11 +2772,78 @@
                             }
                         } catch (_) {}
                     }
-
                     return projects.length ? { settings, projects, nodes, assets } : null;
-                } catch (_) {
-                    return null;
+                };
+
+                if (this.webDirHandle) {
+                    try {
+                        const granted = await this.ensureWebDirPermission(this.webDirHandle, 'read');
+                        if (granted) {
+                            const res = await readFromWebDir(this.webDirHandle);
+                            if (res) return res;
+                        }
+                    } catch (_) {}
                 }
+
+                if (Filesystem) {
+                    try {
+                        const targetDir = cfg.directory === 'EXTERNAL_STORAGE' ? 'EXTERNAL_STORAGE' : 'DOCUMENTS';
+                        const baseSubPath = cfg.subPath || '';
+                        const listing = await Filesystem.readdir({ path: baseSubPath, directory: targetDir });
+                        const projects = [];
+                        const nodes = [];
+                        const assets = [];
+                        let settings = [];
+
+                        for (const entry of (listing.files || [])) {
+                            const name = typeof entry === 'string' ? entry : entry.name;
+                            const type = typeof entry === 'string' ? null : entry.type;
+                            if (type && type !== 'directory') continue;
+                            if (name.startsWith('.')) continue;
+
+                            const projRootPath = baseSubPath ? `${baseSubPath}/${name}` : name;
+                            const metaPath = `${projRootPath}/${this.projectMetaFileName}`;
+                            try {
+                                const res = await Filesystem.readFile({ path: metaPath, directory: targetDir });
+                                const metaText = this.base64ToUtf8(res.data);
+                                const meta = JSON.parse(metaText);
+                                if (meta && meta.app === 'StoryWeaver' && meta.project) {
+                                    if (!settings.length && Array.isArray(meta.settings)) settings = meta.settings;
+                                    projects.push(meta.project);
+                                    nodes.push(...(meta.nodes || []));
+
+                                    for (const a of (meta.assets || [])) {
+                                        let blob = null;
+                                        if (a.relPath) {
+                                            try {
+                                                const imgRes = await Filesystem.readFile({ path: a.relPath, directory: targetDir });
+                                                blob = this.base64ToBlob(`data:${a.mimeType || 'image/png'};base64,${imgRes.data}`, a.mimeType);
+                                            } catch (_) {}
+                                        }
+                                        assets.push({ ...a, blob });
+                                    }
+                                }
+                            } catch (_) {}
+                        }
+
+                        if (projects.length) return { settings, projects, nodes, assets };
+                    } catch (_) {}
+                }
+
+                if (supportsOPFS) {
+                    try {
+                        const opfsRoot = await navigator.storage.getDirectory();
+                        const subParts = (cfg.subPath || 'StoryWeaver').split('/').filter(Boolean);
+                        let targetRoot = opfsRoot;
+                        for (const p of subParts) {
+                            targetRoot = await targetRoot.getDirectoryHandle(p);
+                        }
+                        const res = await readFromWebDir(targetRoot);
+                        if (res) return res;
+                    } catch (_) {}
+                }
+
+                return null;
             },
 
             async importFromWebDirectoryFiles(event) {
@@ -2843,7 +2862,6 @@
                     for (const f of files) {
                         if (f.webkitRelativePath) {
                             const parts = f.webkitRelativePath.split('/');
-                            // 최상위 선택 폴더명을 제외한 상대 경로 및 전체 상대 경로 모두 매핑
                             fileByRelPath.set(f.webkitRelativePath, f);
                             if (parts.length > 1) {
                                 fileByRelPath.set(parts.slice(1).join('/'), f);
@@ -2941,13 +2959,29 @@
             async promptAutoBackupRestore() {
                 const parsed = await this.readAutoBackupFolderTree();
                 if (!parsed || !parsed.projects?.length) {
-                    UI.toast('공용 폴더에서 복원할 백업 데이터를 찾지 못했습니다.', 'error');
+                    const folderInput = document.getElementById('web-folder-restore-input');
+                    if (folderInput) {
+                        PickerModal.open('폴더에서 백업 복원', `
+                            <div class="space-y-4">
+                                <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                                    연결된 저장소에서 자동 백업 데이터를 찾지 못했습니다.<br>
+                                    기기에 저장된 <strong>StoryWeaver 백업 폴더</strong>를 직접 선택하여 복원하시겠습니까?
+                                </p>
+                                <div class="flex justify-end gap-2">
+                                    <button onclick="PickerModal.close()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-500">취소</button>
+                                    <button onclick="PickerModal.close(); document.getElementById('web-folder-restore-input').click();" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">백업 폴더 선택</button>
+                                </div>
+                            </div>
+                        `);
+                    } else {
+                        UI.toast('저장폴더에서 복원할 백업 데이터를 찾지 못했습니다.', 'error');
+                    }
                     return;
                 }
-                PickerModal.open('공용 폴더 트리에서 복원', `
+                PickerModal.open('저장폴더 트리에서 복원', `
                     <div class="space-y-4">
                         <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                            <code>Documents/프로젝트명/</code> 폴더에서 데이터를 불러옵니다.<br>
+                            <code>${AssetManager.escapeHtml(this.getFormattedBackupPath())}/프로젝트명/</code> 폴더에서 데이터를 불러옵니다.<br>
                             <span class="text-xs text-slate-400">프로젝트 ${parsed.projects.length}개 • 문서 ${(parsed.nodes || []).filter(n => n.type !== 'folder').length}개 • 이미지 ${(parsed.assets || []).length}개</span>
                         </p>
                         <div class="flex justify-end gap-2">
@@ -2966,7 +3000,7 @@
                     PickerModal.close();
                     await App.renderProjectList();
                     await ThemeManager.init();
-                    UI.toast('공용 폴더에서 모든 프로젝트가 복원되었습니다!', 'success');
+                    UI.toast('저장폴더에서 모든 프로젝트가 복원되었습니다!', 'success');
                 } catch (err) {
                     console.error(err);
                     UI.toast('복원 중 오류가 발생했습니다: ' + err.message, 'error');
@@ -3129,7 +3163,6 @@
                         }
                     }
 
-                    // 프로젝트에 속하지 않은 고아 이미지가 있을 경우 예외 보존
                     const projIdSet = new Set(projects.map(p => p.id));
                     for (const a of rawAssets.filter(a => !projIdSet.has(a.projectId))) {
                         const safeFileName = `${a.id}_${sanitizeName(a.fileName, 'image.png')}`;
@@ -4234,7 +4267,6 @@
                 const isValidGroup = (gid) => gid && groups.some(g => g.id === gid);
                 const currentGroupKey = isValidGroup(currentEv.groupId) ? currentEv.groupId : null;
 
-                // 같은 그룹(또는 미분류 영역) 내의 인접 사건 인덱스를 탐색하여 교환
                 let target = index + delta;
                 while (target >= 0 && target < list.length) {
                     const candidateGroupKey = isValidGroup(list[target].groupId) ? list[target].groupId : null;
