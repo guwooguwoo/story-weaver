@@ -132,18 +132,11 @@
                     <i class="ph-bold ph-feather text-lg"></i>
                 </div>
                 <div class="min-w-0">
-                    <div class="flex items-center gap-1.5">
-                        <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">StoryWeaver</h1>
-                        <span id="home-pro-badge" class="hidden px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-extrabold tracking-wide shadow-xs shrink-0">PRO</span>
-                    </div>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate">StoryWeaver</h1>
                     <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:block">이야기와 세계관을 엮는 오프라인 설정집</p>
                 </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-                <button id="btn-home-pro-upgrade" onclick="ProManager.openUpgradeModal()" class="px-3 h-10 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 whitespace-nowrap">
-                    <i class="ph-fill ph-crown text-sm"></i>
-                    <span>PRO</span>
-                </button>
                 <button onclick="App.openSettings()" class="w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition shadow-sm" title="설정 및 백업">
                     <i class="ph-bold ph-gear text-lg text-slate-600 dark:text-slate-300"></i>
                 </button>
@@ -156,7 +149,6 @@
                     <h2 class="text-base sm:text-lg font-bold flex items-center gap-2 whitespace-nowrap">
                         <i class="ph-duotone ph-books text-indigo-500 text-xl"></i>
                         <span>내 스토리 프로젝트</span>
-                        <span id="home-project-quota-badge" class="px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300">0 / 2</span>
                     </h2>
                     <button onclick="App.openCreateProjectModal()" class="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 shadow-md shadow-indigo-600/20 transition active:scale-95 whitespace-nowrap shrink-0">
                         <i class="ph-bold ph-plus text-base"></i>
@@ -183,27 +175,6 @@
 
         <main class="flex-1 overflow-y-auto p-4 sm:p-6">
             <div class="max-w-2xl mx-auto space-y-5">
-                <!-- StoryWeaver Pro 멤버십 관리 섹션 -->
-                <section class="bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-indigo-500/10 dark:from-amber-500/15 dark:via-slate-900 dark:to-indigo-500/15 rounded-2xl border border-amber-300/80 dark:border-amber-700/60 p-5 shadow-sm space-y-3">
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-2.5 min-w-0">
-                            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-sm shrink-0">
-                                <i class="ph-fill ph-crown text-xl"></i>
-                            </div>
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-1.5">
-                                    <h2 class="text-sm font-extrabold truncate">StoryWeaver Pro</h2>
-                                    <span id="setting-pro-status-pill" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">무료 버전</span>
-                                </div>
-                                <p class="text-xs text-slate-500 dark:text-slate-400 truncate">프로젝트 무제한 · 관계도/지도 무제한 · 관계도 PNG 저장</p>
-                            </div>
-                        </div>
-                        <button id="btn-setting-pro-action" onclick="ProManager.openUpgradeModal()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-xs transition whitespace-nowrap shrink-0">
-                            혜택 보기
-                        </button>
-                    </div>
-                </section>
-
                 <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
                     <h2 class="text-sm font-bold flex items-center gap-2 mb-4">
                         <i class="ph-duotone ph-sun-dim text-amber-500 text-lg"></i>
@@ -504,6 +475,24 @@
                 </button>
             </section>
 
+            <!-- [분할 크기 조절 핸들 (모바일 상·하 / 대화면 좌·우)] -->
+            <div id="mobile-split-resizer" class="hidden h-5 md:h-auto md:w-3.5 bg-slate-100/95 dark:bg-slate-900/95 border-y md:border-y-0 md:border-x border-slate-200 dark:border-slate-800 items-center justify-center cursor-row-resize md:cursor-col-resize touch-none shrink-0 z-10" title="드래그하여 분할 비율 조절">
+                <div class="w-10 h-1 md:w-1 md:h-10 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+            </div>
+
+            <!-- [패널 3: 하단(모바일) / 우측(태블릿·PC) 보조 에디터 뷰] -->
+            <section id="ws-right-pane" class="hidden flex-1 flex-col min-w-0 min-h-0 md:w-[42%] lg:w-[40%] md:flex-none border-t md:border-t-0 md:border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 overflow-hidden relative">
+                <div id="right-pane-content" class="h-full w-full flex flex-col overflow-hidden"></div>
+                <div id="right-pane-touch-shield" class="hidden absolute inset-0 z-10 pointer-events-auto bg-slate-900/10 dark:bg-slate-950/30"></div>
+                <button id="btn-invert-right-pane" onclick="WorkspaceUI.invertSplitRatio()"
+                        class="hidden absolute inset-x-3 bottom-1.5 md:inset-x-auto md:inset-y-14 md:left-1.5 md:bottom-auto z-20 py-1 px-2.5 md:py-2.5 md:px-1.5 rounded-xl bg-indigo-600/95 hover:bg-indigo-700 text-white shadow-lg border border-indigo-400/50 text-[11px] font-bold items-center justify-center gap-1 transition active:scale-95"
+                        title="작업영역 비율 반전">
+                    <i class="ph-bold ph-arrows-down-up md:hidden text-xs"></i>
+                    <i class="ph-bold ph-arrows-left-right hidden md:inline text-xs"></i>
+                    <span class="md:[writing-mode:vertical-rl]">비율 반전</span>
+                </button>
+            </section>
+
             <!-- [좌측 하단 플로팅 고정 탐색기(파일 트리) 버튼 - 40% 투명] -->
             <button onclick="WorkspaceUI.toggleMobileDrawer()"
                     class="md:hidden fixed bottom-4 left-4 w-12 h-12 rounded-2xl bg-slate-900/60 dark:bg-slate-800/60 backdrop-blur-md text-white shadow-xl border border-slate-700/60 hover:bg-indigo-600/80 flex items-center justify-center transition active:scale-95 z-20"
@@ -594,19 +583,13 @@
                     <i class="ph-duotone ph-clock-clockwise text-xl text-emerald-500 shrink-0"></i>
                     <span class="text-xs font-bold truncate">타임라인</span>
                 </button>
-                <button onclick="WorkspaceUI.createNode('character_map')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-pink-500 hover:bg-pink-50/50 dark:hover:bg-pink-950/30 flex items-center justify-between gap-1 text-left transition min-w-0">
-                    <span class="flex items-center gap-2 min-w-0">
-                        <i class="ph-duotone ph-users-three text-xl text-pink-500 shrink-0"></i>
-                        <span class="text-xs font-bold truncate">인물 관계도</span>
-                    </span>
-                    <span id="new-node-charmap-quota" class="text-[10px] font-bold text-slate-400 shrink-0"></span>
+                <button onclick="WorkspaceUI.createNode('character_map')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-pink-500 hover:bg-pink-50/50 dark:hover:bg-pink-950/30 flex items-center gap-2 text-left transition min-w-0">
+                    <i class="ph-duotone ph-users-three text-xl text-pink-500 shrink-0"></i>
+                    <span class="text-xs font-bold truncate">인물 관계도</span>
                 </button>
-                <button onclick="WorkspaceUI.createNode('world_map')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:bg-sky-50/50 dark:hover:bg-sky-950/30 flex items-center justify-between gap-1 text-left transition min-w-0 col-span-2">
-                    <span class="flex items-center gap-2 min-w-0">
-                        <i class="ph-duotone ph-map-trifold text-xl text-sky-500 shrink-0"></i>
-                        <span class="text-xs font-bold truncate">세계관 지도</span>
-                    </span>
-                    <span id="new-node-worldmap-quota" class="text-[10px] font-bold text-slate-400 shrink-0"></span>
+                <button onclick="WorkspaceUI.createNode('world_map')" class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-500 hover:bg-sky-50/50 dark:hover:bg-sky-950/30 flex items-center gap-2 text-left transition min-w-0 col-span-2">
+                    <i class="ph-duotone ph-map-trifold text-xl text-sky-500 shrink-0"></i>
+                    <span class="text-xs font-bold truncate">세계관 지도</span>
                 </button>
             </div>
         </div>
@@ -745,182 +728,6 @@
                     };
                     req.onerror = () => reject(req.error);
                 });
-            }
-        };
-
-        /**
-         * 1-B. Pro 멤버십 및 무료 한도 관리 엔진 (ProManager)
-         * 무료 버전 한도:
-         *  1. 프로젝트 최대 2개
-         *  2. 프로젝트당 인물 관계도 1장, 세계관 지도 1장
-         *  3. 인물 관계도 이미지(PNG) 내보내기 Pro 전용
-         */
-        const ProManager = {
-            FREE_LIMITS: {
-                maxProjects: 2,
-                maxCharacterMapsPerProject: 1,
-                maxWorldMapsPerProject: 1
-            },
-
-            isPro() {
-                return !!ThemeManager.settings?.isPro;
-            },
-
-            async setProStatus(enabled) {
-                ThemeManager.settings.isPro = !!enabled;
-                await StoryWeaverDB.put('settings', ThemeManager.settings);
-                this.syncProUI();
-                await App.renderProjectList();
-                if (App.currentProject) {
-                    if (WorkspaceUI.activeNodeIds.center) {
-                        await WorkspaceUI.rerenderPane('center', WorkspaceUI.activeNodeIds.center);
-                    }
-                    if (WorkspaceUI.isSplitOpen && WorkspaceUI.activeNodeIds.right) {
-                        await WorkspaceUI.rerenderPane('right', WorkspaceUI.activeNodeIds.right);
-                    }
-                }
-            },
-
-            syncProUI() {
-                const pro = this.isPro();
-                const homeBadge = document.getElementById('home-pro-badge');
-                const homeUpgradeBtn = document.getElementById('btn-home-pro-upgrade');
-                const settingPill = document.getElementById('setting-pro-status-pill');
-                const settingBtn = document.getElementById('btn-setting-pro-action');
-
-                if (homeBadge) homeBadge.classList.toggle('hidden', !pro);
-                if (homeUpgradeBtn) homeUpgradeBtn.classList.toggle('hidden', pro);
-
-                if (settingPill) {
-                    if (pro) {
-                        settingPill.textContent = 'PRO 활성화됨';
-                        settingPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 to-orange-500 text-white';
-                    } else {
-                        settingPill.textContent = '무료 버전';
-                        settingPill.className = 'px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-                    }
-                }
-                if (settingBtn) {
-                    settingBtn.textContent = pro ? '멤버십 관리' : 'PRO 업그레이드';
-                }
-            },
-
-            async canCreateProject() {
-                if (this.isPro()) return { allowed: true };
-                const projects = await StoryWeaverDB.getAll('projects');
-                if (projects.length >= this.FREE_LIMITS.maxProjects) {
-                    return {
-                        allowed: false,
-                        reason: `무료 버전에서는 프로젝트를 최대 ${this.FREE_LIMITS.maxProjects}개까지 생성할 수 있습니다.`
-                    };
-                }
-                return { allowed: true };
-            },
-
-            async canCreateNodeType(projectId, type) {
-                if (this.isPro()) return { allowed: true };
-                if (type !== 'character_map' && type !== 'world_map') return { allowed: true };
-
-                const nodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', projectId);
-                if (type === 'character_map') {
-                    const count = nodes.filter(n => n.type === 'character_map').length;
-                    if (count >= this.FREE_LIMITS.maxCharacterMapsPerProject) {
-                        return {
-                            allowed: false,
-                            reason: `무료 버전에서는 프로젝트당 인물 관계도를 최대 ${this.FREE_LIMITS.maxCharacterMapsPerProject}장까지 만들 수 있습니다.`
-                        };
-                    }
-                } else if (type === 'world_map') {
-                    const count = nodes.filter(n => n.type === 'world_map').length;
-                    if (count >= this.FREE_LIMITS.maxWorldMapsPerProject) {
-                        return {
-                            allowed: false,
-                            reason: `무료 버전에서는 프로젝트당 세계관 지도를 최대 ${this.FREE_LIMITS.maxWorldMapsPerProject}장까지 만들 수 있습니다.`
-                        };
-                    }
-                }
-                return { allowed: true };
-            },
-
-            openUpgradeModal(limitReason = '') {
-                const pro = this.isPro();
-                PickerModal.open('StoryWeaver Pro 안내', `
-                    <div class="space-y-4">
-                        ${limitReason ? `
-                            <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-start gap-2">
-                                <i class="ph-bold ph-lock-key text-base text-amber-500 shrink-0 mt-0.5"></i>
-                                <span>${AssetManager.escapeHtml(limitReason)}</span>
-                            </div>
-                        ` : ''}
-
-                        <div class="p-4 rounded-2xl bg-gradient-to-br from-indigo-600 to-purple-700 text-white space-y-2 shadow-md">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1">
-                                    <i class="ph-fill ph-crown"></i> 평생 소장 업그레이드
-                                </span>
-                                <span class="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">1회 결제</span>
-                            </div>
-                            <div class="text-lg font-extrabold">거대한 세계관도 제약 없이 자유롭게</div>
-                            <p class="text-xs text-indigo-100 leading-relaxed">
-                                StoryWeaver Pro로 업그레이드하면 모든 창작 수량 제한이 즉시 해제됩니다.
-                            </p>
-                        </div>
-
-                        <div class="space-y-2 text-xs">
-                            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
-                                <span class="font-bold flex items-center gap-2">
-                                    <i class="ph-duotone ph-books text-indigo-500 text-lg"></i> 스토리 프로젝트 생성
-                                </span>
-                                <span class="text-slate-500 dark:text-slate-400">무료 2개 → <strong class="text-indigo-600 dark:text-indigo-400">무제한</strong></span>
-                            </div>
-                            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
-                                <span class="font-bold flex items-center gap-2">
-                                    <i class="ph-duotone ph-users-three text-pink-500 text-lg"></i> 프로젝트당 인물 관계도
-                                </span>
-                                <span class="text-slate-500 dark:text-slate-400">무료 1장 → <strong class="text-pink-600 dark:text-pink-400">무제한</strong></span>
-                            </div>
-                            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
-                                <span class="font-bold flex items-center gap-2">
-                                    <i class="ph-duotone ph-map-trifold text-sky-500 text-lg"></i> 프로젝트당 세계관 지도
-                                </span>
-                                <span class="text-slate-500 dark:text-slate-400">무료 1장 → <strong class="text-sky-600 dark:text-sky-400">무제한</strong></span>
-                            </div>
-                            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
-                                <span class="font-bold flex items-center gap-2">
-                                    <i class="ph-duotone ph-camera text-emerald-500 text-lg"></i> 인물 관계도 이미지(PNG) 저장
-                                </span>
-                                <span class="text-slate-500 dark:text-slate-400">무료 잠금 → <strong class="text-emerald-600 dark:text-emerald-400">무제한 내보내기</strong></span>
-                            </div>
-                        </div>
-
-                        <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                            <button onclick="PickerModal.close()" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">닫기</button>
-                            ${pro ? `
-                                <button onclick="ProManager.handleDemoToggle(false)" class="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 text-xs font-bold text-slate-700 dark:text-slate-200">
-                                    무료 버전으로 전환 (테스트)
-                                </button>
-                            ` : `
-                                <button onclick="ProManager.handlePurchase()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-extrabold shadow-md flex items-center gap-1.5">
-                                    <i class="ph-fill ph-crown"></i>
-                                    <span>PRO 업그레이드 활성화</span>
-                                </button>
-                            `}
-                        </div>
-                    </div>
-                `);
-            },
-
-            async handlePurchase() {
-                // 추후 Google Play Billing 플러그인 연동 시 이 지점에서 결제 트랜잭션 검증 후 활성화
-                await this.setProStatus(true);
-                PickerModal.close();
-                UI.toast('StoryWeaver Pro가 활성화되었습니다! 모든 제한이 해제되었습니다.', 'success');
-            },
-
-            async handleDemoToggle(state) {
-                await this.setProStatus(state);
-                PickerModal.close();
-                UI.toast(state ? 'Pro 모드가 활성화되었습니다.' : '무료 버전 제한 모드로 전환되었습니다.');
             }
         };
 
@@ -1610,7 +1417,6 @@
         const ThemeManager = {
             settings: {
                 id: 'global_settings',
-                isPro: false,
                 theme: {
                     mode: 'dark',
                     autoSchedule: false,
@@ -1628,7 +1434,6 @@
                     await StoryWeaverDB.put('settings', this.settings);
                 }
                 this.syncUIControls();
-                ProManager.syncProUI();
                 this.applyCurrentTheme();
                 setInterval(() => this.checkAutoSchedule(), 30000);
             },
@@ -2009,6 +1814,7 @@
                             content: JSON.stringify(projMetaPayload, null, 2)
                         });
 
+                        // 해당 프로젝트 폴더 내부에서 삭제/이름 변경된 항목만 정리 (다른 사용자 Documents 폴더는 건드리지 않음)
                         const cleanStaleEntries = async (dirPath) => {
                             try {
                                 const listing = await Filesystem.readdir({ path: dirPath, directory: 'DOCUMENTS' });
@@ -2031,6 +1837,7 @@
                         };
                         await cleanStaleEntries(projFolderName);
 
+                        // 프로젝트 폴더 및 하위 파일 기록
                         for (const [filePath, spec] of desiredFiles.entries()) {
                             let base64Data = '';
                             if (spec.kind === 'text') {
@@ -2359,6 +2166,7 @@
                         }
                     }
 
+                    // 프로젝트에 속하지 않은 고아 이미지가 있을 경우 예외 보존
                     const projIdSet = new Set(projects.map(p => p.id));
                     for (const a of rawAssets.filter(a => !projIdSet.has(a.projectId))) {
                         const safeFileName = `${a.id}_${sanitizeName(a.fileName, 'image.png')}`;
@@ -3496,7 +3304,6 @@
                 const chars = data.characters || [];
                 const rels = data.relations || [];
                 const tagFilter = ThemeManager.settings.characterTagFilter || '#등장인물';
-                const isPro = ProManager.isPro();
 
                 container.innerHTML = `
                     <div class="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 bg-white dark:bg-slate-950 shrink-0 z-10">
@@ -3526,10 +3333,9 @@
                                 <span class="hidden sm:inline">인물 추가</span>
                             </button>
                             <button onclick="CharacterMapEditor.exportAsImage('${node.id}')"
-                                    class="relative w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0 transition"
-                                    title="${isPro ? '인물 관계도 이미지(.png)로 저장' : '인물 관계도 이미지 저장 (PRO 전용)'}">
+                                    class="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0 transition"
+                                    title="인물 관계도 이미지(.png)로 저장">
                                 <i class="ph-bold ph-camera text-base"></i>
-                                ${!isPro ? `<span class="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-xs"><i class="ph-fill ph-crown text-[8px]"></i></span>` : ''}
                             </button>
                             <button onclick="CharacterMapEditor.resetViewport('${node.id}', '${pane}')"
                                     class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-slate-500" title="화면 위치 초기화">
@@ -3825,6 +3631,7 @@
                     return { x: fallbackX, y: fallbackY };
                 };
 
+                // 1. 동일 인물 쌍에 다중 관계가 있을 경우: 서로 반대 방향으로 휘어지며 시작·도착점 모두 카드 외곽선에 스냅
                 if (totalLanes > 1 && len > 20) {
                     const sign = (laneIndex % 2 === 0 ? 1 : -1) * (from.id < to.id ? 1 : -1);
                     const tier = Math.floor(laneIndex / 2) + 1;
@@ -3862,6 +3669,7 @@
                     }
                 }
 
+                // 2. 단일 관계이면서 중간에 장애물이 없을 때: 시작·도착점 모두 카드 외곽선 정중앙/경계에 정확히 스냅된 직선 연결
                 const rawStart = this.getCardBoundaryPoint(from, to.x, to.y, halfW, halfH, spread);
                 const rawEnd = this.getCardBoundaryPoint(to, from.x, from.y, halfW, halfH, -spread);
                 const startPt = this.snapPointToCardBorder(from, rawStart.x, rawStart.y, halfW, halfH);
@@ -3881,6 +3689,7 @@
                     };
                 }
 
+                // 3. 다른 카드가 가로막고 있을 때: 시작·도착 포트를 카드 외곽선(테두리)에 밀착시킨 우회 경로 탐색
                 const candidates = [];
                 const clampedSpreadX = Math.max(-halfW + 14, Math.min(halfW - 14, spread));
                 const clampedSpreadY = Math.max(-halfH + 12, Math.min(halfH - 12, spread));
@@ -3895,6 +3704,7 @@
                 const eLeft = [to.x - halfW, to.y + clampedSpreadY];
                 const eRight = [to.x + halfW, to.y + clampedSpreadY];
 
+                // 3-A. 수직·수평 직각(L자 및 ㄷ자) 외곽 우회 경로만 생성 (대각선 꺾임 배제)
                 const blockingObs = obstacles.filter(box =>
                     this.segmentIntersectsRoundedBox(startPt.x, startPt.y, endPt.x, endPt.y, box)
                 );
@@ -3967,6 +3777,7 @@
                 pool.sort((a, b) => this.polylineLength(a) - this.polylineLength(b));
 
                 const bestPts = pool[0] || directPts;
+                // 최종 경로의 시작점과 도착점을 카드 외곽선에 한 번 더 정밀 스냅
                 if (bestPts.length >= 2) {
                     const snappedStart = this.snapPointToCardBorder(from, bestPts[0][0], bestPts[0][1], halfW, halfH);
                     const snappedEnd = this.snapPointToCardBorder(to, bestPts[bestPts.length - 1][0], bestPts[bestPts.length - 1][1], halfW, halfH);
@@ -4252,10 +4063,6 @@
             },
 
             async exportAsImage(nodeId) {
-                if (!ProManager.isPro()) {
-                    ProManager.openUpgradeModal('인물 관계도 고해상도 이미지(PNG) 내보내기는 StoryWeaver Pro 전용 기능입니다.');
-                    return;
-                }
                 try {
                     const node = await StoryWeaverDB.get('nodes', nodeId);
                     if (!node) return;
@@ -4312,6 +4119,7 @@
                     const isDark = document.documentElement.classList.contains('dark');
                     const fontStack = 'Inter, Pretendard, -apple-system, BlinkMacSystemFont, sans-serif';
 
+                    // 1. 배경 및 격자 점 패턴
                     ctx.fillStyle = isDark ? '#020617' : '#f8fafc';
                     ctx.fillRect(0, 0, width, height);
 
@@ -4324,6 +4132,7 @@
                         }
                     }
 
+                    // 2. 상단 제목 헤더
                     ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
                     ctx.font = `800 18px ${fontStack}`;
                     ctx.textAlign = 'left';
@@ -4376,6 +4185,7 @@
                         return str + '…';
                     };
 
+                    // 3. 하단 레이어: 관계 화살표 연결선 (카드 본체 아래)
                     computedEdges.forEach(({ rel, edge }) => {
                         const col = rel.color || '#6366f1';
                         const pts = edge.points.map(([px, py]) => [px + offsetX, py + offsetY]);
@@ -4430,6 +4240,7 @@
                         ctx.restore();
                     });
 
+                    // 4. 중간 레이어: 인물 카드 렌더링
                     chars.forEach(c => {
                         const cx = c.x + offsetX;
                         const cy = c.y + offsetY;
@@ -4468,6 +4279,7 @@
                         ctx.fillText(fitText(c.subLabel || '역할 미지정', halfW * 2 - 24), cardLeft + 12, cardTop + 62);
                     });
 
+                    // 5. 최상단 레이어: 화살촉 및 관계명 라벨 배지
                     computedEdges.forEach(({ rel, edge }) => {
                         const col = rel.color || '#6366f1';
                         const pts = edge.points.map(([px, py]) => [px + offsetX, py + offsetY]);
@@ -5494,6 +5306,7 @@
 
                 const allNodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
                 const noteNodes = allNodes.filter(n => n.type !== 'folder' && n.id !== nodeId);
+                const pinColors = ['#0284c7', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
 
                 PickerModal.open('지도 핀 편집 및 노트 연결', `
                     <div class="space-y-3.5">
@@ -5764,6 +5577,7 @@
                 if (!node) return;
                 const allNodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
 
+                // 자기 자신 및 자신의 하위 폴더는 이동 대상에서 제외
                 const excludedIds = new Set([nodeId]);
                 if (node.type === 'folder') {
                     let added = true;
@@ -5886,10 +5700,12 @@
                 const parentRect = centerPane?.parentElement?.getBoundingClientRect();
                 if (window.innerWidth < 768) {
                     const totalH = parentRect?.height || window.innerHeight || 800;
+                    // 비율 반전 버튼 높이(약 24px) + 상하 여백(12px) 기준 비율 + 0.4%
                     const btnThickPct = (36 / totalH) + 0.004;
                     return Math.min(0.14, Math.max(0.035, Math.round(btnThickPct * 1000) / 1000));
                 } else {
                     const totalW = parentRect?.width || window.innerWidth || 1200;
+                    // 비율 반전 버튼 너비(약 24px) + 좌우 여백(12px) 기준 비율 + 0.4%
                     const btnThickPct = (36 / totalW) + 0.004;
                     return Math.min(0.12, Math.max(0.025, Math.round(btnThickPct * 1000) / 1000));
                 }
@@ -6407,18 +6223,6 @@
                 const allNodes = await StoryWeaverDB.getByIndex('nodes', 'projectId', App.currentProject.id);
                 const folders = allNodes.filter(n => n.type === 'folder').sort((a, b) => (a.order || 0) - (b.order || 0));
 
-                const charMapQuotaEl = document.getElementById('new-node-charmap-quota');
-                const worldMapQuotaEl = document.getElementById('new-node-worldmap-quota');
-                if (ProManager.isPro()) {
-                    if (charMapQuotaEl) charMapQuotaEl.textContent = '';
-                    if (worldMapQuotaEl) worldMapQuotaEl.textContent = '';
-                } else {
-                    const cmCount = allNodes.filter(n => n.type === 'character_map').length;
-                    const wmCount = allNodes.filter(n => n.type === 'world_map').length;
-                    if (charMapQuotaEl) charMapQuotaEl.textContent = `${cmCount}/${ProManager.FREE_LIMITS.maxCharacterMapsPerProject}`;
-                    if (worldMapQuotaEl) worldMapQuotaEl.textContent = `${wmCount}/${ProManager.FREE_LIMITS.maxWorldMapsPerProject}`;
-                }
-
                 const parentSelect = document.getElementById('new-node-parent');
                 if (parentSelect) {
                     parentSelect.innerHTML = `<option value="">최상위 루트</option>` + folders.map(f =>
@@ -6457,14 +6261,6 @@
 
             async createNode(type) {
                 if (!App.currentProject) return;
-
-                const quotaCheck = await ProManager.canCreateNodeType(App.currentProject.id, type);
-                if (!quotaCheck.allowed) {
-                    this.closeNewNodeMenu();
-                    ProManager.openUpgradeModal(quotaCheck.reason);
-                    return;
-                }
-
                 const defaultTitles = {
                     folder: '새 폴더',
                     note: '새 설정 노트',
@@ -6633,13 +6429,6 @@
             async duplicateNode(nodeId) {
                 const orig = await StoryWeaverDB.get('nodes', nodeId);
                 if (!orig || orig.type === 'folder') return;
-
-                const quotaCheck = await ProManager.canCreateNodeType(orig.projectId, orig.type);
-                if (!quotaCheck.allowed) {
-                    ProManager.openUpgradeModal(quotaCheck.reason);
-                    return;
-                }
-
                 const copy = {
                     ...orig,
                     id: 'node_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
@@ -6723,15 +6512,6 @@
                 const projects = await StoryWeaverDB.getAll('projects');
                 projects.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
 
-                const quotaBadge = document.getElementById('home-project-quota-badge');
-                if (quotaBadge) {
-                    if (ProManager.isPro()) {
-                        quotaBadge.textContent = `${projects.length}개 · 무제한`;
-                    } else {
-                        quotaBadge.textContent = `${projects.length} / ${ProManager.FREE_LIMITS.maxProjects}`;
-                    }
-                }
-
                 const grid = document.getElementById('project-grid');
                 if (!projects.length) {
                     grid.innerHTML = `
@@ -6778,12 +6558,7 @@
                 }).join('');
             },
 
-            async openCreateProjectModal() {
-                const quotaCheck = await ProManager.canCreateProject();
-                if (!quotaCheck.allowed) {
-                    ProManager.openUpgradeModal(quotaCheck.reason);
-                    return;
-                }
+            openCreateProjectModal() {
                 document.getElementById('new-project-title').value = '';
                 document.getElementById('new-project-desc').value = '';
                 document.getElementById('modal-create-project').classList.remove('hidden');
@@ -6795,13 +6570,6 @@
             },
 
             async createProject() {
-                const quotaCheck = await ProManager.canCreateProject();
-                if (!quotaCheck.allowed) {
-                    this.closeCreateProjectModal();
-                    ProManager.openUpgradeModal(quotaCheck.reason);
-                    return;
-                }
-
                 const title = document.getElementById('new-project-title').value.trim();
                 const description = document.getElementById('new-project-desc').value.trim();
                 if (!title) {
@@ -6872,7 +6640,6 @@
 
             openSettings() {
                 ThemeManager.syncUIControls();
-                ProManager.syncProUI();
                 document.getElementById('view-home').classList.add('hidden');
                 document.getElementById('view-workspace').classList.add('hidden');
                 document.getElementById('view-project-settings').classList.add('hidden');
@@ -7025,6 +6792,6 @@
         window.addEventListener('DOMContentLoaded', () => {
             App.init();
         });
-    </script>
+    </script>hh
 </body>
 </html>
